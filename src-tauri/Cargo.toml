@@ -1,8 +1,10 @@
 [package]
 name = "jackey"
-version = "2.1.6"
+version = "2.1.7"
 description = "A keypress and mouse visualization tool"
-authors = ["you"]
+authors = ["jackalopeweb", "Rahul Mula and Keyviz contributors"]
+license = "GPL-3.0-only"
+repository = "https://github.com/jackalopeweb/jackey"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

@@ -1,4 +1,4 @@
-use super::state::{AppState, SUPPORTED_LOCALES};
+use super::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
@@ -9,8 +9,6 @@ pub struct Options {
     #[serde(default)]
     pub enabled: bool,
     pub mode: String,
-    pub first: String,
-    pub second: String,
     pub shortcut: Vec<String>,
     pub exceptions: String,
 }
@@ -20,8 +18,6 @@ impl Default for Options {
         Self {
             enabled: false,
             mode: "manual".into(),
-            first: "en-US".into(),
-            second: "ru-RU".into(),
             shortcut: vec!["ControlLeft".into(), "Alt".into()],
             exceptions: "лол, кек, тд, тп, lol, kek".into(),
         }
@@ -53,9 +49,6 @@ pub fn layout_options(state: tauri::State<'_, Mutex<AppState>>) -> Options {
 #[tauri::command]
 pub fn configure_layout(app: AppHandle, options: Options) -> Result<(), String> {
     if !matches!(options.mode.as_str(), "manual" | "auto")
-        || !SUPPORTED_LOCALES.contains(&options.first.as_str())
-        || !SUPPORTED_LOCALES.contains(&options.second.as_str())
-        || options.first == options.second
         || options.shortcut.len() < 2
         || options.shortcut.len() > 5
         || !options.shortcut.iter().any(|k| modifier(k))
@@ -145,21 +138,6 @@ fn convert(text: &str, from: &str, to: &str) -> String {
         .collect()
 }
 
-fn direction<'a>(word: &str, options: &'a Options, current: &str) -> (&'a str, &'a str) {
-    let (a, b) = (options.first.as_str(), options.second.as_str());
-    let score = |lang: &str| {
-        let (lo, hi) = rows(lang);
-        word.chars()
-            .filter(|c| c.is_alphabetic() && (lo.contains(*c) || hi.contains(*c)))
-            .count()
-    };
-    if score(b) > score(a) || (score(a) == score(b) && current == b) {
-        (b, a)
-    } else {
-        (a, b)
-    }
-}
-
 #[cfg(target_os = "windows")]
 pub mod win;
 
@@ -169,7 +147,7 @@ mod tests {
     #[test]
     fn layout_pairs() {
         assert!(!Options::default().enabled);
-        for lang in SUPPORTED_LOCALES {
+        for lang in super::super::state::SUPPORTED_LOCALES {
             let (a, b) = rows(lang);
             assert_eq!(a.chars().count(), 47, "{lang}");
             assert_eq!(b.chars().count(), 47, "{lang}");

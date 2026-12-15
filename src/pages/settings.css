@@ -441,3 +441,12 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
 .dark .correction-row :is(button:hover,[aria-pressed=true]) { color:var(--mint); }
 .layout-correction textarea { display:block; width:100%; margin:10px 0 6px; border-radius:12px; padding:10px 14px; font-size:17px; resize:vertical; }
 .layout-correction small { display:block; color:var(--muted-foreground); font-size:15px; }
+
+@keyframes section-enter {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-panel > header h1,
+  .settings-panel > .settings-scroll { animation: section-enter .22s ease-out; }
+}

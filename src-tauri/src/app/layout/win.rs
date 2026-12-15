@@ -1,4 +1,4 @@
-use super::{convert, direction, modifier, same_keys, Options};
+use super::{convert, modifier, rows, same_keys, Options};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     mpsc::{channel, Sender},
@@ -189,25 +189,134 @@ fn known(dict: Option<&ISpellCheckerFactory>, lang: &str, s: &str) -> bool {
     }
 }
 
-fn automatic(
+fn installed() -> Vec<&'static str> {
+    let mut ids = [windows::Win32::UI::TextServices::HKL::default(); 64];
+    let count = unsafe { GetKeyboardLayoutList(Some(&mut ids)) };
+    let mut result = Vec::new();
+    for id in ids.iter().take(count.max(0) as usize) {
+        let lang = language(id.0);
+        if !lang.is_empty() && !result.contains(&lang) {
+            result.push(lang);
+        }
+    }
+    result
+}
+
+fn correction(
     dict: Option<&ISpellCheckerFactory>,
-    o: &Options,
-    word: &str,
-    lang: &str,
+    text: &str,
+    current: &str,
+    layouts: &[&str],
+    auto: Option<&Options>,
 ) -> Option<String> {
-    if word.chars().count() < 4 || o.excluded(word) {
+    if layouts.len() < 2 || auto.is_some_and(|o| text.chars().count() < 4 || o.excluded(text)) {
         return None;
     }
-    let (from, to) = direction(word, o, lang);
-    let corrected = convert(word, from, to);
-    if word == corrected
-        || o.excluded(&corrected)
-        || !known(dict, to, &corrected)
-        || known(dict, from, word)
+    // Explicit conversion of mixed Russian and English is bidirectional.
+    // Keep separators untouched, even when they share a key with a letter.
+    let russian = |c: char| matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё');
+    if auto.is_none()
+        && layouts.contains(&"ru-RU")
+        && layouts.contains(&"en-US")
+        && text.chars().any(russian)
+        && text.chars().any(|c| c.is_ascii_alphabetic())
     {
+        let english = convert(text, "ru-RU", "en-US");
+        let cyrillic = convert(text, "en-US", "ru-RU");
+        return Some(
+            text.chars()
+                .zip(english.chars())
+                .zip(cyrillic.chars())
+                .map(|((c, en), ru)| {
+                    if russian(c) {
+                        en
+                    } else if c.is_ascii_alphabetic() {
+                        ru
+                    } else {
+                        c
+                    }
+                })
+                .collect(),
+        );
+    }
+    // A user may already have switched layouts before selecting the typo.
+    let coverage = |lang: &str| {
+        let (lo, hi) = rows(lang);
+        text.chars()
+            .filter(|c| c.is_alphabetic() && (lo.contains(*c) || hi.contains(*c)))
+            .count()
+    };
+    let best = layouts.iter().map(|l| coverage(l)).max()?;
+    if best == 0 && text.chars().any(char::is_alphabetic) {
         return None;
     }
-    Some(corrected)
+    let sources: Vec<_> = layouts
+        .iter()
+        .copied()
+        .filter(|l| coverage(l) == best)
+        .collect();
+    if auto.is_some() && sources.iter().any(|l| known(dict, l, text)) {
+        return None;
+    }
+    let mut winner = None;
+    let mut rank = (0, false, false, 0);
+    let mut tied = false;
+    for from in sources {
+        for &to in layouts {
+            if from == to {
+                continue;
+            }
+            let candidate = convert(text, from, to);
+            if candidate == text {
+                continue;
+            }
+            let score = if let Some(o) = auto {
+                if o.excluded(&candidate) || !known(dict, to, &candidate) {
+                    continue;
+                }
+                1
+            } else if layouts.len() == 2 && from == current {
+                return Some(candidate);
+            } else {
+                candidate
+                    .split_whitespace()
+                    .take(5)
+                    .filter(|word| {
+                        let token = word.trim_matches(|c: char| !c.is_alphabetic());
+                        !token.is_empty() && known(dict, to, token)
+                    })
+                    .count()
+            };
+            // Never guess between distinct recognized corrections in automatic mode.
+            // Prefer a manual reading that keeps the original punctuation.
+            let punctuation = if auto.is_none() {
+                text.chars()
+                    .zip(candidate.chars())
+                    .filter(|(a, b)| a == b && a.is_ascii_punctuation())
+                    .count()
+            } else {
+                0
+            };
+            let priority = (
+                score,
+                auto.is_none() && from == current,
+                auto.is_none() && to == current,
+                punctuation,
+            );
+            if winner.is_none() || priority > rank {
+                winner = Some(candidate);
+                rank = priority;
+                tied = false;
+            } else if priority == rank && winner.as_ref() != Some(&candidate) {
+                tied = true;
+            }
+        }
+    }
+    if tied {
+        None
+    } else {
+        winner
+    }
 }
 
 unsafe fn selected(pattern: &IUIAutomationTextPattern) -> Result<IUIAutomationTextRange> {
@@ -259,6 +368,7 @@ unsafe fn replace(
     let range = original.Clone()?;
     let lang = language(GetKeyboardLayout(GetWindowThreadProcessId(hwnd, None)).0);
     let options = &job.options;
+    let layouts = installed();
     let (before, after) = if job.auto {
         if range.CompareEndpoints(
             TextPatternRangeEndpoint_Start,
@@ -288,7 +398,7 @@ unsafe fn replace(
         if word.is_empty() || !raw.ends_with(word) || word.chars().count() > 32 {
             return Ok(());
         }
-        let Some(corrected) = automatic(dict, options, word, lang) else {
+        let Some(corrected) = correction(dict, word, lang, &layouts, Some(options)) else {
             return Ok(());
         };
         let before = format!("{word}{suffix}");
@@ -306,8 +416,9 @@ unsafe fn replace(
         {
             return Ok(());
         }
-        let (from, to) = direction(&text, options, lang);
-        let after = convert(&text, from, to);
+        let Some(after) = correction(dict, &text, lang, &layouts, None) else {
+            return Ok(());
+        };
         (text, after)
     };
     if before == after
@@ -354,7 +465,53 @@ unsafe fn replace(
 }
 
 #[test]
+fn mixed_selection() {
+    for active in ["ru-RU", "en-US", "fr-FR"] {
+        let layouts = ["en-US", "fr-FR", "ru-RU"];
+        assert_eq!(
+            correction(None, "Руддщ,  ghbdtn! цщкдв 🙂", active, &layouts, None).as_deref(),
+            Some("Hello,  привет! world 🙂")
+        );
+        assert_eq!(
+            correction(None, "Привет hello мир", active, &layouts, None).as_deref(),
+            Some("Ghbdtn руддщ vbh")
+        );
+        assert_eq!(
+            correction(None, "ghbdtnРУДДЩ", active, &layouts, None).as_deref(),
+            Some("приветHELLO")
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn infer_installed_layouts() {
+    let o = Options::default();
+    let langs = ["fr-FR", "ru-RU", "en-US", "es-ES"];
+    assert_eq!(
+        correction(None, "руддщ", "en-US", &langs, Some(&o)).as_deref(),
+        Some("hello")
+    );
+    assert_eq!(
+        correction(None, "Ghbdtn vbh!", "ru-RU", &langs, None).as_deref(),
+        Some("Привет мир!")
+    );
+    assert_eq!(
+        correction(None, "рщдф", "ru-RU", &langs, Some(&o)).as_deref(),
+        Some("hola")
+    );
+    assert!(correction(None, "ghbdtn", "en-US", &["en-US", "es-ES"], Some(&o)).is_none());
+    assert!(correction(None, "ghbdtn", "en-US", &["en-US"], None).is_none());
+    assert!(correction(None, "hello", "en-US", &langs, Some(&o)).is_none());
+    assert!(correction(None, "中文", "zh-CN", &langs, None).is_none());
+}
+
+#[cfg(test)]
+#[test]
 fn confident_words_only() {
+    let automatic = |dict: Option<&ISpellCheckerFactory>, o: &Options, word: &str, lang: &str| {
+        correction(dict, word, lang, &["en-US", "ru-RU"], Some(o))
+    };
     let o = Options::default();
     assert_eq!(
         automatic(None, &o, "ghbdtn", "en-US").as_deref(),

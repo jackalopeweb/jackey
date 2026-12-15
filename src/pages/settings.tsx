@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -68,6 +68,7 @@ function ListeningButton() {
 }
 
 function Customization() {
+    const reduced = useReducedMotion();
     const { t } = useTranslation();
     const [mouse, setMouse] = useState(false);
     return <>
@@ -81,10 +82,12 @@ function Customization() {
                 </button>;
             })}
         </div>
-        <motion.div key={String(mouse)} initial={{ opacity: 0, x: mouse ? 14 : -14 }}
-            animate={{ opacity: 1, x: 0 }} transition={{ duration: .22, ease: "easeOut" }}>
-            {mouse ? <MouseSettings /> : <KeycapSettings />}
-        </motion.div>
+        <AnimatePresence initial={false}>
+            <motion.div key={String(mouse)} initial={reduced ? false : { opacity: 0, x: mouse ? 14 : -14 }}
+                animate={{ opacity: 1, x: 0 }} transition={{ duration: .22, ease: "easeOut" }}>
+                {mouse ? <MouseSettings /> : <KeycapSettings />}
+            </motion.div>
+        </AnimatePresence>
     </>;
 }
 
@@ -145,7 +148,7 @@ export default function Settings() {
         </aside>
         <main className="settings-panel">
             <header data-tauri-drag-region="">
-                <h1 data-tauri-drag-region="">{t(section.id, section.label)}</h1>
+                <h1 key={tab} data-tauri-drag-region="">{t(section.id, section.label)}</h1>
                 <div className="window-actions">
                     <button onClick={minimize} aria-label={t("minimize", "Minimize")}><Minus /></button>
                     <button onClick={() => appWindow.close()} aria-label={t("close", "Close")}><X /></button>
