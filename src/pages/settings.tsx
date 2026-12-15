@@ -1,7 +1,7 @@
 import { motion, useAnimationControls, AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { latestUpdate } from "@/components/settings/about";
@@ -106,11 +106,15 @@ export default function Settings() {
         return () => { alive = false; clearInterval(timer); };
     }, []);
     const [updating, setUpdating] = useState(false);
+    const [received, setReceived] = useState(0);
     const install = async () => {
         if (!update || updating) return;
+        setReceived(0);
         setUpdating(true);
         try {
-            await invoke("install_update", { tag: update });
+            const progress = new Channel<number>();
+            progress.onmessage = setReceived;
+            await invoke("install_update", { tag: update, progress });
         } catch {
             toast.error(t("installFailed","Could not update. Check your connection and folder permissions."));
             setUpdating(false);
@@ -173,7 +177,11 @@ export default function Settings() {
             </button>
             {update && <button className="release-link" disabled={updating} aria-busy={updating} onClick={install}
                 aria-label={t("upgrade","Update") + " " + update} title={t("upgrade","Update") + " " + update}>
-                <Download size={19}/>{!compact && (updating ? t("installing","Updating…") : t("upgrade","Update"))}
+                {updating && <span aria-hidden="true" className="update-fill"
+                    data-pending={received === 0 || received === 1}
+                    style={{ transform: "scaleX(" + (received || 0) + ")" }} />}
+                <Download aria-hidden="true" />
+                <span className="release-caption">{updating ? t("installing","Updating…") : t("upgrade","Update")}</span>
             </button>}
             </div>
         </aside>
