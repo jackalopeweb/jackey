@@ -1,3 +1,13 @@
+# jackey 2.1.10
+
+Левый клик по значку jackey в трее Windows открывает настройки. Если окно уже открыто, jackey выводит его на передний план. Свёрнутое окно восстанавливается. Правый клик открывает привычное меню.
+
+**Обновление с версии 2.1.9** — откройте «О приложении», нажмите «Проверить обновления», затем «Обновить». jackey проверит подпись и перезапустится.
+
+[Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.10/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.10/jackey-setup.exe)
+
+jackey — независимый форк [Keyviz](https://github.com/mulaRahul/keyviz). Изменения jackalopeweb от 15 декабря 2026 года. [Исходный код](https://github.com/jackalopeweb/jackey/archive/refs/tags/v2.1.10.zip) · [GNU GPL v3](https://github.com/jackalopeweb/jackey/blob/v2.1.10/LICENSE).
+
 # jackey 2.1.9
 
 [Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.9/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.9/jackey-setup.exe)
