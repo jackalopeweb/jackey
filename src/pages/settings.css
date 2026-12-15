@@ -458,3 +458,13 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
 .release-link:hover { background:var(--tint); }
 [data-compact="true"] .sidebar-bottom { flex-direction:column-reverse; align-items:flex-start; }
 [data-compact="true"] .release-link { width:calc(43 * var(--u)); padding:0; }
+
+html:has(.settings-shell), body:has(.settings-shell), #root:has(.settings-shell) {
+  overflow: clip;
+  scrollbar-width: none;
+  overscroll-behavior: none;
+}
+.settings-shell { position: fixed; inset: 0; transform-origin: 50% 70%; }
+.settings-shell.minimizing { pointer-events: none; }
+.settings-shell.minimizing * { scrollbar-width: none !important; }
+.release-link:disabled { opacity: .7; cursor: progress; }

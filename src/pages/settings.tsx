@@ -1,10 +1,10 @@
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, useAnimationControls, AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { latestUpdate, visitReleasePage } from "@/components/settings/about";
+import { latestUpdate } from "@/components/settings/about";
 import { Download, ChevronLeft, Minus, Monitor, PenTool, Settings as Gear, X, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { AboutPage, AppearanceSettings, GeneralSettings, KeycapSettings, MouseSettings } from "@/components/settings";
@@ -96,7 +96,7 @@ export default function Settings() {
     const { t } = useTranslation();
     const [section, setSection] = useState<(typeof sections)[number]>(sections[1]);
     const [compact, setCompact] = useState(false);
-    const shell = useRef<HTMLDivElement>(null);
+
     const [update, setUpdate] = useState("");
     useEffect(() => {
         let alive = true;
@@ -105,44 +105,55 @@ export default function Settings() {
         const timer = window.setInterval(check, 3600000);
         return () => { alive = false; clearInterval(timer); };
     }, []);
-    const minimizing = useRef(false);
-    const minimize = async () => {
-        if (minimizing.current) return;
-        minimizing.current = true;
-        shell.current?.classList.add("minimizing");
-        const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const animation = motion && shell.current ? shell.current.animate([
-            { opacity: 1, transform: "none" },
-            { opacity: 0, transform: "translateY(12%) scale(.82)" }
-        ], { duration: 210, easing: "cubic-bezier(.44,0,.8,.42)", fill: "forwards" }) : null;
+    const [updating, setUpdating] = useState(false);
+    const install = async () => {
+        if (!update || updating) return;
+        setUpdating(true);
         try {
-            await animation?.finished;
+            await invoke("install_update", { tag: update });
+        } catch {
+            toast.error(t("installFailed","Could not update. Check your connection and folder permissions."));
+            setUpdating(false);
+        }
+    };
+    const controls = useAnimationControls();
+    const reduced = useReducedMotion();
+    const phase = useRef<"open" | "closing" | "hidden">("open");
+    const [minimized, setMinimized] = useState(false);
+    const minimize = async () => {
+        if (phase.current !== "open") return;
+        phase.current = "closing";
+        setMinimized(true);
+        try {
+            await controls.start({ opacity: 0, scale: .91, y: 12,
+                transition: { duration: reduced ? 0 : .18, ease: [.4, 0, .8, .4] } });
+            phase.current = "hidden";
             await appWindow.minimize();
-        } finally {
-            animation?.cancel();
-            if (!await appWindow.isMinimized().catch(() => false)) shell.current?.classList.remove("minimizing");
-            minimizing.current = false;
+        } catch {
+            phase.current = "open";
+            controls.set({opacity:1,scale:1,y:0});
+            setMinimized(false);
         }
     };
     useEffect(() => {
         const restore = () => {
-            if (!document.hidden) shell.current?.classList.remove("minimizing");
-            if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                shell.current?.animate([
-                    { opacity: 0, transform: "translateY(7%) scale(.9)" },
-                    { opacity: 1, transform: "none" }
-                ], { duration: 260, easing: "cubic-bezier(.18,.84,.24,1)" });
-            }
+            if (document.hidden || phase.current !== "hidden") return;
+            phase.current = "open";
+            setMinimized(false);
+            void controls.start({ opacity: 1, scale: 1, y: 0,
+                transition: { duration: reduced ? 0 : .23, ease: [.16, 1, .3, 1] } });
         };
-        const focus = () => shell.current?.classList.remove("minimizing");
-        window.addEventListener("focus", focus);
+        window.addEventListener("focus", restore);
         document.addEventListener("visibilitychange", restore);
-        return () => { window.removeEventListener("focus", focus); document.removeEventListener("visibilitychange", restore); };
-    }, []);
+        return () => {
+            window.removeEventListener("focus", restore);
+            document.removeEventListener("visibilitychange", restore);
+        };
+    }, [controls, reduced]);
     const tab = section.id;
     const sidebarAction = compact ? t("expand", "Expand menu") : t("collapse", "Collapse menu");
 
-    return <div ref={shell} className="settings-shell" data-compact={compact}>
+    return <motion.div animate={controls} initial={false} className={minimized ? "settings-shell minimizing" : "settings-shell"} data-compact={compact}>
         <aside data-tauri-drag-region="">
             <ListeningButton />
             <nav aria-label={t("settings", "Settings")}>
@@ -160,9 +171,9 @@ export default function Settings() {
                 aria-expanded={!compact} onClick={() => setCompact(value => !value)}>
                 <ChevronLeft />
             </button>
-            {update && <button className="release-link" onClick={visitReleasePage}
+            {update && <button className="release-link" disabled={updating} aria-busy={updating} onClick={install}
                 aria-label={t("upgrade","Update") + " " + update} title={t("upgrade","Update") + " " + update}>
-                <Download size={19}/>{!compact && t("upgrade","Update")}
+                <Download size={19}/>{!compact && (updating ? t("installing","Updating…") : t("upgrade","Update"))}
             </button>}
             </div>
         </aside>
@@ -179,8 +190,8 @@ export default function Settings() {
                 {tab === "settings" && <Rules />}
                 {tab === "customize" && <Customization />}
                 {tab === "placement" && <AppearanceSettings />}
-                {tab === "about" && <AboutPage updateAvailable={update} onUpdate={setUpdate} />}
+                {tab === "about" && <AboutPage updateAvailable={update} onUpdate={setUpdate} install={install} updating={updating} />}
             </div>
         </main>
-    </div>;
+    </motion.div>;
 }

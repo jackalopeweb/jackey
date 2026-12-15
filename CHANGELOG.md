@@ -1,3 +1,15 @@
+# jackey 2.1.9
+
+[Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.9/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.9/jackey-setup.exe)
+
+**Переход с 2.1.8** выполняется вручную. Скачайте EXE, выйдите из jackey через трей, замените файл и запустите его. Для установленной версии используйте установщик.
+
+- Начиная с 2.1.9 кнопка «Обновить» скачивает следующий стабильный релиз без открытия браузера, проверяет подпись Ed25519 и перезапускает приложение. Предыдущая версия сохраняется рядом с расширением .previous. Нужен доступ на запись в папку. Файл jackey.exe.sig загружается автоматически.
+- Сворачивание и восстановление окна используют Motion для React. Убрана прокрутка всей страницы во время перехода.
+- После ручной или автоматической замены jackey запрашивает переключение раскладки активного окна Windows. В смешанном русско-английском тексте направление определяется по последней букве результата.
+
+jackey — независимый форк [Keyviz](https://github.com/mulaRahul/keyviz). Изменения jackalopeweb от 15 декабря 2026 года. [Исходный код](https://github.com/jackalopeweb/jackey/archive/refs/tags/v2.1.9.zip) · [GNU GPL v3](https://github.com/jackalopeweb/jackey/blob/v2.1.9/LICENSE).
+
 # jackey 2.1.8
 
 [Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.8/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.8/jackey-setup.exe)

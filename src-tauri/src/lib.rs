@@ -9,6 +9,7 @@ use tauri::{
 };
 
 mod app;
+mod update;
 use app::commands::{
     listening, log, set_locale, set_main_window_monitor, set_toggle_shortcut, toggle_listening,
 };
@@ -100,6 +101,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            update::install_update,
             app::layout::layout_options,
             app::layout::configure_layout,
             app::commands::light_backgrounds,

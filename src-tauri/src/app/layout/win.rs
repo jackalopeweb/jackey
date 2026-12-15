@@ -202,6 +202,17 @@ fn installed() -> Vec<&'static str> {
     result
 }
 
+fn last_layout(text: &str) -> &'static str {
+    text.chars()
+        .rev()
+        .find_map(|c| match c {
+            'а'..='я' | 'А'..='Я' | 'ё' | 'Ё' => Some("ru-RU"),
+            'a'..='z' | 'A'..='Z' => Some("en-US"),
+            _ => None,
+        })
+        .unwrap_or("")
+}
+
 fn correction(
     dict: Option<&ISpellCheckerFactory>,
     text: &str,
@@ -209,6 +220,16 @@ fn correction(
     layouts: &[&str],
     auto: Option<&Options>,
 ) -> Option<String> {
+    resolve(dict, text, current, layouts, auto).map(|p| p.0)
+}
+
+fn resolve<'a>(
+    dict: Option<&ISpellCheckerFactory>,
+    text: &str,
+    current: &str,
+    layouts: &[&'a str],
+    auto: Option<&Options>,
+) -> Option<(String, &'a str)> {
     if layouts.len() < 2 || auto.is_some_and(|o| text.chars().count() < 4 || o.excluded(text)) {
         return None;
     }
@@ -239,7 +260,8 @@ fn correction(
             };
             path.push_str(&mapped);
         }
-        return Some(path);
+        let target = last_layout(&path);
+        return Some((path, target));
     }
     // Explicit conversion of mixed Russian and English is bidirectional.
     // Keep separators untouched, even when they share a key with a letter.
@@ -252,21 +274,22 @@ fn correction(
     {
         let english = convert(text, "ru-RU", "en-US");
         let cyrillic = convert(text, "en-US", "ru-RU");
-        return Some(
-            text.chars()
-                .zip(english.chars())
-                .zip(cyrillic.chars())
-                .map(|((c, en), ru)| {
-                    if russian(c) {
-                        en
-                    } else if c.is_ascii_alphabetic() {
-                        ru
-                    } else {
-                        c
-                    }
-                })
-                .collect(),
-        );
+        let mixed: String = text
+            .chars()
+            .zip(english.chars())
+            .zip(cyrillic.chars())
+            .map(|((c, en), ru)| {
+                if russian(c) {
+                    en
+                } else if c.is_ascii_alphabetic() {
+                    ru
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let target = last_layout(&mixed);
+        return Some((mixed, target));
     }
     // A user may already have switched layouts before selecting the typo.
     let coverage = |lang: &str| {
@@ -305,7 +328,7 @@ fn correction(
                 }
                 1
             } else if layouts.len() == 2 && from == current {
-                return Some(candidate);
+                return Some((candidate, to));
             } else {
                 candidate
                     .split_whitespace()
@@ -333,10 +356,10 @@ fn correction(
                 punctuation,
             );
             if winner.is_none() || priority > rank {
-                winner = Some(candidate);
+                winner = Some((candidate, to));
                 rank = priority;
                 tied = false;
-            } else if priority == rank && winner.as_ref() != Some(&candidate) {
+            } else if priority == rank && winner.as_ref().map(|p| &p.0) != Some(&candidate) {
                 tied = true;
             }
         }
@@ -398,7 +421,7 @@ unsafe fn replace(
     let lang = language(GetKeyboardLayout(GetWindowThreadProcessId(hwnd, None)).0);
     let options = &job.options;
     let layouts = installed();
-    let (before, after) = if job.auto {
+    let (before, after, target) = if job.auto {
         if range.CompareEndpoints(
             TextPatternRangeEndpoint_Start,
             &range,
@@ -427,7 +450,7 @@ unsafe fn replace(
         if word.is_empty() || !raw.ends_with(word) || word.chars().count() > 32 {
             return Ok(());
         }
-        let Some(corrected) = correction(dict, word, lang, &layouts, Some(options)) else {
+        let Some((corrected, target)) = resolve(dict, word, lang, &layouts, Some(options)) else {
             return Ok(());
         };
         let before = format!("{word}{suffix}");
@@ -436,7 +459,7 @@ unsafe fn replace(
             TextUnit_Character,
             -(before.chars().count() as i32),
         )?;
-        (before, format!("{corrected}{suffix}"))
+        (before, format!("{corrected}{suffix}"), target)
     } else {
         let text = range.GetText(4097)?.to_string();
         if text.is_empty()
@@ -445,10 +468,10 @@ unsafe fn replace(
         {
             return Ok(());
         }
-        let Some(after) = correction(dict, &text, lang, &layouts, None) else {
+        let Some((after, target)) = resolve(dict, &text, lang, &layouts, None) else {
             return Ok(());
         };
-        (text, after)
+        (text, after, target)
     };
     if before == after
         || !valid()
@@ -487,12 +510,48 @@ unsafe fn replace(
     {
         return Ok(());
     }
-    if SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) == 0 && job.auto {
+    let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize;
+    if sent == 0 && job.auto {
         original.Select()?;
+    } else if sent == inputs.len() && !target.is_empty() && target != lang && valid() {
+        use windows::Win32::{
+            Foundation::{LPARAM, WPARAM},
+            UI::{
+                TextServices::HKL,
+                WindowsAndMessaging::{PostMessageW, WM_INPUTLANGCHANGEREQUEST},
+            },
+        };
+        let mut ids = [HKL::default(); 64];
+        let count = GetKeyboardLayoutList(Some(&mut ids)).max(0) as usize;
+        if let Some(id) = ids.iter().take(count).find(|id| language(id.0) == target) {
+            if GetForegroundWindow() == hwnd {
+                let _ = PostMessageW(hwnd, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(id.0));
+            }
+        }
     }
     Ok(())
 }
 
+#[test]
+fn target_layout() {
+    let o = Options::default();
+    for (word, lang) in [("ghbdtn", "ru-RU"), ("руддщ", "en-US")] {
+        for mode in [None, Some(&o)] {
+            assert_eq!(
+                resolve(None, word, "en-US", &["en-US", "ru-RU"], mode)
+                    .unwrap()
+                    .1,
+                lang
+            );
+        }
+    }
+    assert_eq!(
+        resolve(None, "руддщ ghbdtn!", "en-US", &["en-US", "ru-RU"], None)
+            .unwrap()
+            .1,
+        "ru-RU"
+    );
+}
 #[test]
 fn path_round_trip() {
     let path = r"C:\Users\Серёжа\Downloads\keyviz-main";
