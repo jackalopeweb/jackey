@@ -202,7 +202,7 @@ export const KeycapSettings = () => {
 
         <h2 className="text-sm text-muted-foreground font-medium">{t('preset', 'Preset')}</h2>
         <div className="style-choices">
-            {(["mint", "minimal", "laptop", "lowprofile", "pbt"] as const).map(style =>
+            {(["mint", "laptop", "lowprofile", "pbt", "minimal"] as const).map(style =>
                 <button key={style} aria-pressed={appearance.style === style}
                     title={t(style, style)} aria-label={t(style, style)} onClick={() => {
                         setAppearance({ style });

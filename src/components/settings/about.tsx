@@ -6,7 +6,20 @@ import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 import { version } from "../../../package.json"
 
-const BASE_VERSION = "2.1.2"
+export const visitReleasePage = () => openUrl("https://github.com/jackalopeweb/jackey/releases/latest");
+
+export async function latestUpdate() {
+    const response = await fetch("https://api.github.com/repos/jackalopeweb/jackey/releases/latest", {
+        signal: AbortSignal.timeout(10000), cache: "no-cache"
+    });
+    if (!response.ok) throw new Error("Release check failed");
+    const release = await response.json();
+    const tag = String(release.tag_name).replace(/^v/, "");
+    if (release.draft || release.prerelease || !/^\d+\.\d+\.\d+$/.test(tag)) return "";
+    const current = version.split(".").map(Number);
+    const delta = tag.split(".").map((n,i) => Number(n) - current[i]).find(n => n !== 0);
+    return delta && delta > 0 ? tag : "";
+}
 
 function InputTotals() {
     const { t, i18n } = useTranslation();
@@ -28,23 +41,15 @@ function InputTotals() {
     </div>;
 }
 
-export const AboutPage = () => {
+export const AboutPage = ({updateAvailable, onUpdate}: {updateAvailable: string; onUpdate: (tag:string)=>void}) => {
     const { t } = useTranslation()
     const [checking, setChecking] = useState(false);
-    const [updateAvailable, setUpdateAvailable] = useState(false);
-
-    const visitReleasePage = () => {
-        openUrl('https://github.com/mulaRahul/keyviz/releases');
-    }
-
     const checkForUpdates = async () => {
         setChecking(true);
         try {
-            const response = await fetch('https://api.github.com/repos/mulaRahul/keyviz/releases/latest')
-            const data = await response.json()
-            const latestVersion = data.tag_name.substring(1, 6);
-            if (latestVersion !== BASE_VERSION) {
-                setUpdateAvailable(true);
+            const latestVersion = await latestUpdate();
+            onUpdate(latestVersion);
+            if (latestVersion) {
                 toast.success(
                     t('newVersionAvailableVLatestVersion', 'New version available: v{{latestVersion}}', { latestVersion }),
                     {
@@ -72,7 +77,7 @@ export const AboutPage = () => {
             <p>{t("builtOn", "Based on")} <button className="text-[var(--mint)]" onClick={() => openUrl("https://github.com/mulaRahul/keyviz")}>Keyviz</button> · © 2026 Rahul Mula</p>
             <div className="flex flex-wrap justify-center gap-5 mt-3 text-sm">
                 <button className="hover:underline" onClick={updateAvailable ? visitReleasePage : checkForUpdates} disabled={checking}>
-                    {updateAvailable ? t("updateAvailable", "Update available") : t("baseUpdates", "Check for base project updates")}
+                    {updateAvailable ? t("updateAvailable", "Update available") : t("checkJackey", "Check for updates")}
                 </button>
                 <button className="hover:underline" onClick={() => openUrl("https://discord.gg/er9pddccyS")}>Discord</button>
             </div>

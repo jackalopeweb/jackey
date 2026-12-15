@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronLeft, Minus, Monitor, PenTool, Settings as Gear, X, Eye, EyeOff } from "lucide-react";
+import { latestUpdate, visitReleasePage } from "@/components/settings/about";
+import { Download, ChevronLeft, Minus, Monitor, PenTool, Settings as Gear, X, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { AboutPage, AppearanceSettings, GeneralSettings, KeycapSettings, MouseSettings } from "@/components/settings";
 import { Rules } from "@/components/settings/rules";
@@ -96,10 +97,19 @@ export default function Settings() {
     const [section, setSection] = useState<(typeof sections)[number]>(sections[1]);
     const [compact, setCompact] = useState(false);
     const shell = useRef<HTMLDivElement>(null);
+    const [update, setUpdate] = useState("");
+    useEffect(() => {
+        let alive = true;
+        const check = () => latestUpdate().then(tag => { if (alive) setUpdate(tag); }).catch(() => {});
+        void check();
+        const timer = window.setInterval(check, 3600000);
+        return () => { alive = false; clearInterval(timer); };
+    }, []);
     const minimizing = useRef(false);
     const minimize = async () => {
         if (minimizing.current) return;
         minimizing.current = true;
+        shell.current?.classList.add("minimizing");
         const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
         const animation = motion && shell.current ? shell.current.animate([
             { opacity: 1, transform: "none" },
@@ -110,11 +120,13 @@ export default function Settings() {
             await appWindow.minimize();
         } finally {
             animation?.cancel();
+            if (!await appWindow.isMinimized().catch(() => false)) shell.current?.classList.remove("minimizing");
             minimizing.current = false;
         }
     };
     useEffect(() => {
         const restore = () => {
+            if (!document.hidden) shell.current?.classList.remove("minimizing");
             if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 shell.current?.animate([
                     { opacity: 0, transform: "translateY(7%) scale(.9)" },
@@ -122,8 +134,10 @@ export default function Settings() {
                 ], { duration: 260, easing: "cubic-bezier(.18,.84,.24,1)" });
             }
         };
+        const focus = () => shell.current?.classList.remove("minimizing");
+        window.addEventListener("focus", focus);
         document.addEventListener("visibilitychange", restore);
-        return () => document.removeEventListener("visibilitychange", restore);
+        return () => { window.removeEventListener("focus", focus); document.removeEventListener("visibilitychange", restore); };
     }, []);
     const tab = section.id;
     const sidebarAction = compact ? t("expand", "Expand menu") : t("collapse", "Collapse menu");
@@ -141,10 +155,16 @@ export default function Settings() {
                     </button>
                 ))}
             </nav>
+            <div className="sidebar-bottom">
             <button className="collapse-menu" title={sidebarAction} aria-label={sidebarAction}
                 aria-expanded={!compact} onClick={() => setCompact(value => !value)}>
                 <ChevronLeft />
             </button>
+            {update && <button className="release-link" onClick={visitReleasePage}
+                aria-label={t("upgrade","Update") + " " + update} title={t("upgrade","Update") + " " + update}>
+                <Download size={19}/>{!compact && t("upgrade","Update")}
+            </button>}
+            </div>
         </aside>
         <main className="settings-panel">
             <header data-tauri-drag-region="">
@@ -159,7 +179,7 @@ export default function Settings() {
                 {tab === "settings" && <Rules />}
                 {tab === "customize" && <Customization />}
                 {tab === "placement" && <AppearanceSettings />}
-                {tab === "about" && <AboutPage />}
+                {tab === "about" && <AboutPage updateAvailable={update} onUpdate={setUpdate} />}
             </div>
         </main>
     </div>;

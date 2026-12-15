@@ -192,6 +192,8 @@
   "traySettings": "Настройки",
   "trayStart": "Показать нажатия",
   "trayStop": "Скрыть нажатия",
+  "upgrade": "Обновить",
+  "checkJackey": "Проверить обновления",
   "updateAvailable": "Доступно обновление",
   "upgradeToPro": "Keyviz Pro",
   "useDifferentColorForModifierKeys": "Использовать отдельные цвета для клавиш Ctrl, Shift, Alt и Win",

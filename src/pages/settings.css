@@ -450,3 +450,11 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
   .settings-panel > header h1,
   .settings-panel > .settings-scroll { animation: section-enter .22s ease-out; }
 }
+
+.settings-shell.minimizing .settings-scroll { overflow: hidden; scrollbar-width: none; }
+.sidebar-bottom { display:flex; align-items:center; justify-content:space-between; margin-top:auto; gap:10px; }
+.sidebar-bottom .collapse-menu { margin:0; }
+.release-link { display:flex; align-items:center; justify-content:center; gap:7px; color:var(--mint); border:1px solid var(--line); border-radius:calc(18 * var(--u)); height:calc(42 * var(--u)); padding:0 calc(15 * var(--u)); font-size:calc(18 * var(--u)); }
+.release-link:hover { background:var(--tint); }
+[data-compact="true"] .sidebar-bottom { flex-direction:column-reverse; align-items:flex-start; }
+[data-compact="true"] .release-link { width:calc(43 * var(--u)); padding:0; }

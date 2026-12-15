@@ -1,3 +1,15 @@
+# jackey 2.1.8
+
+[Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.8/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.8/jackey-setup.exe)
+
+- При сворачивании окна полоса прокрутки скрывается до начала анимации.
+- Когда на GitHub выходит новая стабильная версия jackey, рядом со стрелкой появляется кнопка «Обновить». В компактном меню значок загрузки расположен над стрелкой. Кнопка открывает страницу релиза для выбора файла.
+- Ручная проверка в разделе «О приложении» теперь проверяет релизы jackey.
+- Стиль «Только текст» перенесён в конец ряда.
+- Исправлено обратное преобразование путей Windows с буквой диска. В имени Серёжа восстанавливаются буквы ё и ж.
+
+jackey — независимый форк [Keyviz](https://github.com/mulaRahul/keyviz). Изменения jackalopeweb от 15 декабря 2026 года. [Исходный код](https://github.com/jackalopeweb/jackey/archive/refs/tags/v2.1.8.zip) · [GNU GPL v3](https://github.com/jackalopeweb/jackey/blob/v2.1.8/LICENSE).
+
 # jackey 2.1.7
 
 [Скачать jackey.exe для Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.7/jackey.exe) и запустить без установки.

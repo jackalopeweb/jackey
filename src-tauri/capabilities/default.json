@@ -20,6 +20,9 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         {
+          "url": "https://github.com/jackalopeweb/jackey/releases/latest"
+        },
+        {
           "url": "https://github.com/mulaRahul"
         },
         {

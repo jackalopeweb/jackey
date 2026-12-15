@@ -212,6 +212,35 @@ fn correction(
     if layouts.len() < 2 || auto.is_some_and(|o| text.chars().count() < 4 || o.excluded(text)) {
         return None;
     }
+    // A drive path has structural separators. Convert each component separately
+    // so punctuation produced by a Russian letter can be decoded on return.
+    if auto.is_none()
+        && layouts.contains(&"ru-RU")
+        && layouts.contains(&"en-US")
+        && text.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && text.get(1..3) == Some(":\\")
+    {
+        let mut path = text[..3].to_owned();
+        for (index, part) in text[3..].split('\\').enumerate() {
+            if index != 0 {
+                path.push('\\');
+            }
+            let ru = part
+                .chars()
+                .any(|c| matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё'));
+            let en = part.chars().any(|c| c.is_ascii_alphabetic());
+            let mapped = match (ru, en) {
+                (true, true) => {
+                    correction(dict, part, current, layouts, None).unwrap_or_else(|| part.into())
+                }
+                (true, false) => convert(part, "ru-RU", "en-US"),
+                (false, true) => convert(part, "en-US", "ru-RU"),
+                _ => part.into(),
+            };
+            path.push_str(&mapped);
+        }
+        return Some(path);
+    }
     // Explicit conversion of mixed Russian and English is bidirectional.
     // Keep separators untouched, even when they share a key with a letter.
     let russian = |c: char| matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё');
@@ -464,6 +493,16 @@ unsafe fn replace(
     Ok(())
 }
 
+#[test]
+fn path_round_trip() {
+    let path = r"C:\Users\Серёжа\Downloads\keyviz-main";
+    let swap = |text: &str| correction(None, text, "ru-RU", &["en-US", "ru-RU"], None).unwrap();
+    let result = swap(path);
+    assert!(result.contains("Cth`;f"));
+    assert_eq!(swap(&result), path);
+}
+
+#[cfg(test)]
 #[test]
 fn mixed_selection() {
     for active in ["ru-RU", "en-US", "fr-FR"] {
