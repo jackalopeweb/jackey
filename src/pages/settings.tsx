@@ -71,24 +71,27 @@ function ListeningButton() {
 function Customization() {
     const reduced = useReducedMotion();
     const { t } = useTranslation();
+    const scroll = useRef<HTMLDivElement>(null);
     const [mouse, setMouse] = useState(false);
     return <>
         <div className="customize-switch">
             {[t("keycap", "Keys"), t("mouse", "Mouse")].map((label, index) => {
                 const active = mouse === Boolean(index);
-                return <button key={index} aria-pressed={active} onClick={() => setMouse(Boolean(index))}>
+                return <button key={index} aria-pressed={active} onClick={() => { if (!active) scroll.current?.scrollTo(0, 0); setMouse(Boolean(index)); }}>
                     {label}
                     {active && <motion.span layoutId="active-tab" className="active-tab"
                         transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
                 </button>;
             })}
         </div>
+        <div className="settings-scroll" data-section="customize" ref={scroll}>
         <AnimatePresence initial={false}>
             <motion.div key={String(mouse)} initial={reduced ? false : { opacity: 0, x: mouse ? 14 : -14 }}
                 animate={{ opacity: 1, x: 0 }} transition={{ duration: .22, ease: "easeOut" }}>
                 {mouse ? <MouseSettings /> : <KeycapSettings />}
             </motion.div>
         </AnimatePresence>
+        </div>
     </>;
 }
 
@@ -193,13 +196,12 @@ export default function Settings() {
                     <button onClick={() => appWindow.close()} aria-label={t("close", "Close")}><X /></button>
                 </div>
             </header>
-            <div key={tab} className="settings-scroll" data-section={tab}>
+            {tab === "customize" ? <Customization /> : <div key={tab} className="settings-scroll" data-section={tab}>
                 {tab === "system" && <GeneralSettings />}
                 {tab === "settings" && <Rules />}
-                {tab === "customize" && <Customization />}
                 {tab === "placement" && <AppearanceSettings />}
                 {tab === "about" && <AboutPage updateAvailable={update} onUpdate={setUpdate} install={install} updating={updating} />}
-            </div>
+            </div>}
         </main>
     </motion.div>;
 }

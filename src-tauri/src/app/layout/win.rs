@@ -480,6 +480,14 @@ unsafe fn explorer_selection(hwnd: HWND) -> Option<(HWND, usize, String)> {
     Some((edit, selection, String::from_utf16(&buf[start..end]).ok()?))
 }
 
+fn editable_control(kind: UIA_CONTROLTYPE_ID, read_only: Option<bool>) -> bool {
+    if kind == UIA_ComboBoxControlTypeId {
+        // Search fields with suggestions and non-editable pickers share a UIA type.
+        return read_only == Some(false);
+    }
+    [UIA_EditControlTypeId, UIA_DocumentControlTypeId].contains(&kind) && read_only != Some(true)
+}
+
 unsafe fn replace(
     ui: &IUIAutomation,
     dict: Option<&ISpellCheckerFactory>,
@@ -521,16 +529,17 @@ unsafe fn replace(
         || element.CurrentIsPassword()?.as_bool()
         || !element.CurrentIsEnabled()?.as_bool()
         || !element.CurrentHasKeyboardFocus()?.as_bool()
-        || ![UIA_EditControlTypeId, UIA_DocumentControlTypeId]
-            .contains(&element.CurrentControlType()?)
     {
         return Ok(());
     }
-    if let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
-    {
-        if value.CurrentIsReadOnly()?.as_bool() {
-            return Ok(());
-        }
+    let kind = element.CurrentControlType()?;
+    let read_only =
+        match element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
+            Ok(value) => Some(value.CurrentIsReadOnly()?.as_bool()),
+            Err(_) => None,
+        };
+    if !editable_control(kind, read_only) {
+        return Ok(());
     }
     let pattern = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
     let original = selected(&pattern)?;
@@ -617,6 +626,16 @@ unsafe fn replace(
     Ok(())
 }
 
+#[test]
+fn search_fields() {
+    assert!(editable_control(UIA_ComboBoxControlTypeId, Some(false)));
+    assert!(!editable_control(UIA_ComboBoxControlTypeId, Some(true)));
+    assert!(!editable_control(UIA_ComboBoxControlTypeId, None));
+    assert!(!editable_control(UIA_EditControlTypeId, Some(true)));
+    assert!(!editable_control(UIA_ButtonControlTypeId, Some(false)));
+    assert!(editable_control(UIA_DocumentControlTypeId, None));
+}
+#[cfg(test)]
 #[test]
 fn rename_selection() {
     assert_eq!(

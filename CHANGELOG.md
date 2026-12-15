@@ -1,3 +1,12 @@
+# jackey 2.1.13
+
+- В «Кастомизации» вкладки «Клавиши» и «Мышь» остаются на месте при прокрутке. Переключение открывает начало выбранной вкладки.
+- Замена раскладки поддерживает редактируемые поля с подсказками, которые Chrome передаёт Windows как ComboBox. Для замены поле должно предоставлять выделение через UI Automation. Пароли и списки только для выбора пропускаются.
+
+[Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.13/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.13/jackey-setup.exe)
+
+jackey — независимый форк [Keyviz](https://github.com/mulaRahul/keyviz). Изменения jackalopeweb от 16 декабря 2026 года. [Исходный код](https://github.com/jackalopeweb/jackey/archive/refs/tags/v2.1.13.zip) · [GNU GPL v3](https://github.com/jackalopeweb/jackey/blob/v2.1.13/LICENSE).
+
 # jackey 2.1.12
 
 - В «Правилах» появился пункт «Показывать все сочетания с модификаторами». Он позволяет показать Shift + A, Ctrl + / и другие сочетания даже при пользовательском фильтре. Одиночные буквы и пары обычных букв по-прежнему зависят от основного фильтра.
