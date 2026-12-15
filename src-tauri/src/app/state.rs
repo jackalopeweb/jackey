@@ -14,6 +14,7 @@ pub struct TrayMenuItems {
 #[derive(Default)]
 pub struct AppState {
     pub listening: bool,
+    pub layout: super::layout::Options,
     pub counter: super::totals::InputCounter,
     pub pressed_keys: Vec<String>,
     pub toggle_shortcut: Vec<String>,
@@ -78,6 +79,7 @@ impl AppState {
 
         Self {
             listening: true,
+            layout: super::layout::Options::load(app),
             counter: super::totals::InputCounter::load(app),
             pressed_keys: vec![],
             toggle_shortcut,

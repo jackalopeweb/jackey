@@ -155,7 +155,7 @@ const createKeyStyleStore = createSyncedStore<KeyStyleStore>(
         mouse: {
             showClicks: false,
             size: 150,
-            color: "#009dff",
+            color: "#01bc8f",
             keepHighlight: false,
             showIndicator: false,
             keepIndicator: false,
@@ -242,6 +242,12 @@ const createKeyStyleStore = createSyncedStore<KeyStyleStore>(
     }),
     (config) => persist(config, {
         name: KEY_STYLE_STORE,
+        version: 1,
+        migrate: (stored) => {
+            const previous = stored as KeyStyleStore;
+            if (previous.mouse?.color?.toLowerCase() === "#009dff") previous.mouse.color = "#01bc8f";
+            return previous;
+        },
         storage: createJSONStorage(() => tauriStorage),
     }),
 );

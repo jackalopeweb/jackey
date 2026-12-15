@@ -150,3 +150,9 @@ body {
 @supports (corner-shape: squircle) {
   .mint-key { corner-shape: superellipse(1.45); }
 }
+
+.plain-key { text-shadow: 0 1px 3px #000b, 0 0 2px #0009; }
+.plain-key[data-light=true] { color: #15221f !important; text-shadow: 0 1px 3px #fffd; }
+.plain-key[data-light=false] { color: #f9fffd !important; }
+.plain-key > div { color: inherit !important; }
+.key-sample .plain-key { text-shadow: none; }

@@ -122,9 +122,19 @@ pub fn map_mouse_button(button: Button) -> MouseButton {
 pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
     thread::spawn(move || {
         println!("Starting global input listener...");
+        #[cfg(target_os = "windows")]
+        let mut correction = super::layout::win::Trigger::new();
         let mut detector = ShakeDetector::default();
 
         if let Err(err) = listen(move |event| {
+            #[cfg(target_os = "windows")]
+            if event.extra_data == super::layout::win::MARK {
+                return;
+            }
+            #[cfg(target_os = "windows")]
+            if matches!(event.event_type, EventType::ButtonPress(_)) {
+                correction.cancel();
+            }
             // get app state
             let state = app_handle.state::<Mutex<AppState>>();
             let mut app_state = state.lock().unwrap();
@@ -146,6 +156,8 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 }
                 // record key as pressed
                 app_state.pressed_keys.push(key_name);
+                #[cfg(target_os = "windows")]
+                correction.press(&app_state.layout, &app_state.pressed_keys);
                 // check if toggle shortcut is pressed
                 if app_state.toggle_shortcut == app_state.pressed_keys {
                     app_state.toggle_listener(&app_handle, &toggle_menu_item);
@@ -177,6 +189,8 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 }
                 // remove key from pressed keys
                 app_state.pressed_keys.retain(|k| k != &key_name);
+                #[cfg(target_os = "windows")]
+                correction.release(&app_state.layout, app_state.pressed_keys.is_empty());
             }
 
             // emit event if listening

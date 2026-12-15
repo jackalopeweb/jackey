@@ -296,7 +296,7 @@ export const KeycapSettings = () => {
                             <ItemActions>
                                 <ToggleGroup
                                     type="single"
-                                    value={text.caps} onValueChange={(value) => setTextStyle({ caps: value as KeyStyleState["text"]["caps"] })}
+                                    data-case-picker="" value={text.caps} onValueChange={(value) => setTextStyle({ caps: value as KeyStyleState["text"]["caps"] })}
                                     variant="outline"
                                     className="w-28"
                                 >

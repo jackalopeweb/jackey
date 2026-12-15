@@ -1,3 +1,5 @@
+import { Rule } from "./rule";
+import { LayoutCorrection } from "./layout-correction";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nProvider } from "react-aria-components";
@@ -7,27 +9,6 @@ import { toast } from "sonner";
 import { NumberInput } from "@/components/ui/number-input";
 import { useKeyEvent } from "@/stores/key_event";
 import { useKeyStyle } from "@/stores/key_style";
-
-interface RuleProps {
-    label: string;
-    description?: string;
-    checked: boolean;
-    disabled?: boolean;
-    onChange: (enabled: boolean) => void;
-}
-
-function Rule({ label, description, checked, disabled, onChange }: RuleProps) {
-    return <label className="rule" title={description}>
-        <input type="checkbox" checked={checked} disabled={disabled}
-            onChange={event => onChange(event.target.checked)} />
-        <span className="tick-box" aria-hidden="true">
-            <svg viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="3">
-                <path d="M6 13.5L13 21l11-13" />
-            </svg>
-        </span>
-        {label}
-    </label>;
-}
 
 export function Rules() {
     const { t, i18n } = useTranslation();
@@ -84,5 +65,6 @@ export function Rules() {
                     onChange={seconds => setLingerDurationMs(seconds * 1000)} />
             </I18nProvider>
         </div>
+        {platform() === "windows" && <LayoutCorrection />}
     </div>;
 }

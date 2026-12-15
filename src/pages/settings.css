@@ -164,7 +164,7 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
   overflow: auto;
   padding: 0 var(--pad) calc(42 * var(--u));
   scrollbar-width: thin;
-  scrollbar-color: var(--input) transparent;
+  scrollbar-color: transparent transparent;
   overscroll-behavior: contain;
 }
 .rules, .options {
@@ -418,3 +418,26 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
 .input-totals span { display: inline-flex; align-items: center; gap: 8px; }
 .input-totals svg { color: var(--mint); width: 20px; }
 .input-totals b { color: var(--ink); font-weight: 550; font-size: 19px; font-variant-numeric: tabular-nums; }
+
+.settings-shell:hover .settings-scroll { scrollbar-color: var(--input) transparent; }
+.settings-scroll [data-case-picker] [data-slot="toggle-group-item"] {
+  transition: background-color .18s, color .18s, border-color .18s;
+  transform: none;
+}
+.settings-scroll [data-case-picker] [data-slot="toggle-group-item"]:hover {
+  background: var(--tint);
+  border-color: var(--mint);
+  color: var(--mint);
+}
+
+.layout-correction .correction-row h2 { margin: 0; }
+.layout-correction > .rule { justify-self: start; }
+.layout-correction { display:grid; gap:20px; width:100%; margin-top:calc(10 * var(--u)); font-size:clamp(16px,1.65vw,22px); }
+.correction-row, .correction-row > div { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.correction-row { justify-content:space-between; }
+.record-layout { padding:8px 13px; font-size:16px; border-radius:10px; transition:color .18s,background .18s; }
+.record-layout, .layout-correction textarea { border:1px solid var(--input); background:var(--background); }
+.record-layout:hover, .correction-row [aria-pressed=true] { background:var(--tint); color:#008163; }
+.dark .correction-row :is(button:hover,[aria-pressed=true]) { color:var(--mint); }
+.layout-correction textarea { display:block; width:100%; margin:10px 0 6px; border-radius:12px; padding:10px 14px; font-size:17px; resize:vertical; }
+.layout-correction small { display:block; color:var(--muted-foreground); font-size:15px; }

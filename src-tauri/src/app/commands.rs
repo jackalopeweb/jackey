@@ -83,3 +83,45 @@ pub fn set_main_window_monitor(app: tauri::AppHandle, monitor_name: String) {
         }
     }
 }
+
+// Sample only the brightness at the edges of visible text. No image is stored.
+#[tauri::command]
+pub fn light_backgrounds(window: tauri::WebviewWindow, points: Vec<(i32, i32)>) -> Vec<bool> {
+    #[cfg(target_os = "windows")]
+    if window.label() == "main" && !points.is_empty() {
+        use windows::Win32::{
+            Foundation::HWND,
+            Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
+        };
+        let Ok(origin) = window.inner_position() else {
+            return vec![];
+        };
+        let scale = window.scale_factor().unwrap_or(1.);
+        unsafe {
+            let dc = GetDC(HWND(0));
+            if dc.0 == 0 {
+                return vec![];
+            }
+            let result = points
+                .iter()
+                .take(80)
+                .map(|&(x, y)| {
+                    let x = origin.x + (x as f64 * scale) as i32;
+                    let y = origin.y + (y as f64 * scale) as i32;
+                    [-8, 0, 8]
+                        .iter()
+                        .filter(|&&dx| {
+                            let c = GetPixel(dc, x + dx, y).0;
+                            (c & 255) * 299 + ((c >> 8) & 255) * 587 + ((c >> 16) & 255) * 114
+                                > 132000
+                        })
+                        .count()
+                        >= 2
+                })
+                .collect();
+            ReleaseDC(HWND(0), dc);
+            return result;
+        }
+    }
+    vec![]
+}

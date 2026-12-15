@@ -28,6 +28,7 @@ export const MouseOverlay = () => {
 
     const [show, setShow] = useState(false);
 
+    const indicatorRef = useRef<HTMLDivElement>(null);
     const positionRef = useRef<HTMLDivElement>(null);
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pressTimestampRef = useRef<number | null>(null);
@@ -72,26 +73,37 @@ export const MouseOverlay = () => {
     useEffect(() => {
         if (!positionRef.current) return;
 
-        // Zustand subscribe allows us to listen to changes without triggering a component re-render
-        const unsubscribe = useKeyEvent.subscribe((state) => {
-            const el = positionRef.current;
-            if (!el) return;
-
-            const shouldUpdatePosition =
-                findCursor ||
-                style.keepHighlight ||
-                state.pressedMouseButton ||
-                style.showIndicator ||
-                style.keepIndicator;
-
-            if (!shouldUpdatePosition) return;
-
+        // Integrate in elapsed milliseconds. The ring tracks the pointer exactly.
+        let x = 0, y = 0, tx = 0, ty = 0, last = 0, frame = 0;
+        const follow = (now: number) => {
+            frame = 0;
+            const alpha = 1 - Math.exp(-Math.max(0, now - last) / 78);
+            last = now;
+            x += (tx - x) * alpha;
+            y += (ty - y) * alpha;
+            if (Math.hypot(tx - x, ty - y) > .25) frame = requestAnimationFrame(follow);
+            else { x = tx; y = ty; }
+            if (indicatorRef.current) indicatorRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        };
+        const position = () => {
+            const { mouse } = useKeyEvent.getState();
             const dpr = isMacos ? 1 : window.devicePixelRatio || 1;
-            el.style.transform =
-                `translate3d(${state.mouse.x / dpr}px, ${state.mouse.y / dpr}px, 0) translate(-50%, -50%)`;
+            tx = mouse.x / dpr;
+            ty = mouse.y / dpr;
+            if (positionRef.current) positionRef.current.style.transform =
+                `translate3d(${tx}px, ${ty}px, 0) translate(-50%, -50%)`;
+            if (!indicatorRef.current) return;
+            if (!last || Math.hypot(tx-x, ty-y) > 900) { x = tx; y = ty; }
+            if (!frame) {
+                last = performance.now();
+                frame = requestAnimationFrame(follow);
+            }
+        };
+        position();
+        const unsubscribe = useKeyEvent.subscribe((state, prev) => {
+            if (state.mouse.x !== prev.mouse.x || state.mouse.y !== prev.mouse.y) position();
         });
-
-        return () => unsubscribe();
+        return () => { unsubscribe(); cancelAnimationFrame(frame); };
     }, [findCursor, style.showClicks, style.keepHighlight, style.showIndicator, style.keepIndicator]);
 
     // Logic to determine if we should render anything at all to keep DOM light
@@ -137,16 +149,17 @@ export const MouseOverlay = () => {
                     />
                 )}
 
-                {style.showIndicator &&
+            </div>
+            {style.showIndicator &&
+                <div ref={indicatorRef} className="absolute left-0 top-0 will-change-transform">
                     <motion.div
-                        className="absolute left-1/2 top-1/2"
                         animate={{ opacity: show || style.keepIndicator || wheel !== 0 ? 1 : 0 }}
                         transition={{ duration: 0.2 }}
                     >
                         <MouseIndicator />
                     </motion.div>
-                }
-            </div>
+                </div>
+            }
         </div>
     );
 };

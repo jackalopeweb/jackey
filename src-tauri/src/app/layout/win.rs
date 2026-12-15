@@ -1,0 +1,409 @@
+use super::{convert, direction, modifier, same_keys, Options};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    mpsc::{channel, Sender},
+    Arc,
+};
+use std::time::{Duration, Instant};
+use windows::{
+    core::{Interface, Result, HSTRING},
+    Win32::{
+        Foundation::{HWND, S_FALSE},
+        Globalization::{ISpellCheckerFactory, SpellCheckerFactory},
+        System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+            COINIT_MULTITHREADED,
+        },
+        UI::{
+            Accessibility::*,
+            Input::KeyboardAndMouse::*,
+            WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+        },
+    },
+};
+
+pub const MARK: usize = 0x4a4b5936;
+
+struct Request {
+    id: u64,
+    window: isize,
+    options: Options,
+    auto: bool,
+    when: Instant,
+}
+
+pub struct Trigger {
+    pending: Option<isize>,
+    generation: Arc<AtomicU64>,
+    send: Sender<Request>,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        let generation = Arc::new(AtomicU64::new(0));
+        let current = generation.clone();
+        let (send, recv) = channel::<Request>();
+        std::thread::spawn(move || unsafe {
+            if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+                return;
+            }
+            if let Ok(ui) =
+                CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
+            {
+                let dict = CoCreateInstance::<_, ISpellCheckerFactory>(
+                    &SpellCheckerFactory,
+                    None,
+                    CLSCTX_INPROC_SERVER,
+                )
+                .ok();
+                while let Ok(job) = recv.recv() {
+                    if job.id != current.load(Ordering::Acquire) {
+                        continue;
+                    }
+                    std::thread::sleep(
+                        Duration::from_millis(if job.auto { 105 } else { 30 })
+                            .saturating_sub(job.when.elapsed()),
+                    );
+                    if job.id == current.load(Ordering::Acquire) {
+                        let _ = replace(&ui, dict.as_ref(), &job, &current);
+                    }
+                }
+            }
+            CoUninitialize();
+        });
+        Self {
+            pending: None,
+            generation,
+            send,
+        }
+    }
+    pub fn cancel(&mut self) {
+        self.pending = None;
+        self.generation.fetch_add(1, Ordering::Release);
+    }
+    pub fn press(&mut self, options: &Options, held: &[String]) {
+        self.cancel();
+        if !options.enabled {
+            return;
+        }
+        let window = unsafe { GetForegroundWindow() }.0;
+        if options.mode == "manual" && same_keys(held, &options.shortcut) {
+            self.pending = Some(window);
+            return;
+        }
+        if options.mode != "auto" || held.iter().any(|k| modifier(k) && !k.starts_with("Shift")) {
+            return;
+        }
+        if held.last().is_some_and(|k| {
+            k.starts_with("Key")
+                || matches!(
+                    k.as_str(),
+                    "Space"
+                        | "SemiColon"
+                        | "Quote"
+                        | "Comma"
+                        | "Dot"
+                        | "LeftBracket"
+                        | "RightBracket"
+                        | "BackQuote"
+                )
+        }) {
+            self.submit(options, window, true);
+        }
+    }
+    pub fn release(&mut self, options: &Options, empty: bool) {
+        if empty {
+            if let Some(window) = self.pending.take() {
+                if options.enabled && options.mode == "manual" {
+                    self.submit(options, window, false);
+                }
+            }
+        }
+    }
+    fn submit(&self, o: &Options, w: isize, auto: bool) {
+        let _ = self.send.send(Request {
+            id: self.generation.load(Ordering::Acquire),
+            window: w,
+            options: o.clone(),
+            auto,
+            when: Instant::now(),
+        });
+    }
+}
+
+fn language(id: isize) -> &'static str {
+    match id & 0xffff {
+        0x0404 => "zh-TW",
+        0x0804 => "zh-CN",
+        lang => match lang & 0x3ff {
+            25 => "ru-RU",
+            12 => "fr-FR",
+            10 => "es-ES",
+            9 => "en-US",
+            _ => "",
+        },
+    }
+}
+
+fn known(dict: Option<&ISpellCheckerFactory>, lang: &str, s: &str) -> bool {
+    let lower = s.to_lowercase();
+    let common = match lang {
+        "ru-RU" => "привет спасибо доброе утро приветствую здравствуйте пока работа текст как дела хорошо тест пример мир приветик приветики настройка настройки раскладка клавиатура сегодня завтра компьютер",
+        "en-US" => "hello world thanks thank morning good friend example welcome keyboard layout testing text settings please windows computer",
+        "fr-FR" => "bonjour merci salut monde clavier français bientôt",
+        "es-ES" => "hola gracias mundo teclado buenos días español",
+        "zh-CN" => "nihao xiexie zaijian zhongguo pengyou shijie",
+        "zh-TW" => "ㄋㄧˇㄏㄠˇ ㄒㄧㄝˋㄒㄧㄝˋ",
+        _ => ""
+    };
+    if common.split_whitespace().any(|w| w == lower) {
+        return true;
+    }
+    if lang.starts_with("zh")
+        || !s.chars().all(|c| {
+            c.is_alphabetic()
+                && if lang == "ru-RU" {
+                    matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё')
+                } else {
+                    (c as u32) < 0x250
+                }
+        })
+    {
+        return false;
+    }
+    unsafe {
+        let Some(factory) = dict else { return false };
+        let Ok(checker) = factory.CreateSpellChecker(&HSTRING::from(lang)) else {
+            return false;
+        };
+        let Ok(errors) = checker.Check(&HSTRING::from(lower)) else {
+            return false;
+        };
+        let mut error = std::ptr::null_mut();
+        // S_FALSE means the enumerator contains no spelling error.
+        let hr = (Interface::vtable(&errors).Next)(Interface::as_raw(&errors), &mut error);
+        if !error.is_null() {
+            drop(windows::core::IUnknown::from_raw(error));
+        }
+        hr == S_FALSE
+    }
+}
+
+fn automatic(
+    dict: Option<&ISpellCheckerFactory>,
+    o: &Options,
+    word: &str,
+    lang: &str,
+) -> Option<String> {
+    if word.chars().count() < 4 || o.excluded(word) {
+        return None;
+    }
+    let (from, to) = direction(word, o, lang);
+    let corrected = convert(word, from, to);
+    if word == corrected
+        || o.excluded(&corrected)
+        || !known(dict, to, &corrected)
+        || known(dict, from, word)
+    {
+        return None;
+    }
+    Some(corrected)
+}
+
+unsafe fn selected(pattern: &IUIAutomationTextPattern) -> Result<IUIAutomationTextRange> {
+    let selections = pattern.GetSelection()?;
+    if selections.Length()? != 1 {
+        return Err(windows::core::Error::from(
+            windows::Win32::Foundation::E_FAIL,
+        ));
+    }
+    selections.GetElement(0)
+}
+
+unsafe fn replace(
+    ui: &IUIAutomation,
+    dict: Option<&ISpellCheckerFactory>,
+    job: &Request,
+    current: &AtomicU64,
+) -> Result<()> {
+    let hwnd = HWND(job.window);
+    let valid = || {
+        GetForegroundWindow() == hwnd
+            && job.id == current.load(Ordering::Acquire)
+            && job.when.elapsed() < Duration::from_secs(2)
+            && [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
+                .iter()
+                .all(|v| GetAsyncKeyState(v.0 as i32) >= 0)
+    };
+    if !valid() {
+        return Ok(());
+    }
+    let element = ui.GetFocusedElement()?;
+    if element.CurrentProcessId()? as u32 == std::process::id()
+        || element.CurrentIsPassword()?.as_bool()
+        || !element.CurrentIsEnabled()?.as_bool()
+        || !element.CurrentHasKeyboardFocus()?.as_bool()
+        || ![UIA_EditControlTypeId, UIA_DocumentControlTypeId]
+            .contains(&element.CurrentControlType()?)
+    {
+        return Ok(());
+    }
+    if let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+    {
+        if value.CurrentIsReadOnly()?.as_bool() {
+            return Ok(());
+        }
+    }
+    let pattern = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
+    let original = selected(&pattern)?;
+    let range = original.Clone()?;
+    let lang = language(GetKeyboardLayout(GetWindowThreadProcessId(hwnd, None)).0);
+    let options = &job.options;
+    let (before, after) = if job.auto {
+        if range.CompareEndpoints(
+            TextPatternRangeEndpoint_Start,
+            &range,
+            TextPatternRangeEndpoint_End,
+        )? != 0
+        {
+            return Ok(());
+        }
+        let following = range.Clone()?;
+        following.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, 1)?;
+        if following
+            .GetText(2)?
+            .to_string()
+            .chars()
+            .next()
+            .is_some_and(char::is_alphanumeric)
+        {
+            return Ok(());
+        }
+        let prefix = range.Clone()?;
+        prefix.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -36)?;
+        let text = prefix.GetText(72)?.to_string();
+        let raw = text.strip_suffix(' ').unwrap_or(&text);
+        let suffix = &text[raw.len()..];
+        let word = raw.split_whitespace().last().unwrap_or("");
+        if word.is_empty() || !raw.ends_with(word) || word.chars().count() > 32 {
+            return Ok(());
+        }
+        let Some(corrected) = automatic(dict, options, word, lang) else {
+            return Ok(());
+        };
+        let before = format!("{word}{suffix}");
+        range.MoveEndpointByUnit(
+            TextPatternRangeEndpoint_Start,
+            TextUnit_Character,
+            -(before.chars().count() as i32),
+        )?;
+        (before, format!("{corrected}{suffix}"))
+    } else {
+        let text = range.GetText(4097)?.to_string();
+        if text.is_empty()
+            || text.encode_utf16().count() > 4096
+            || text.chars().any(char::is_control)
+        {
+            return Ok(());
+        }
+        let (from, to) = direction(&text, options, lang);
+        let after = convert(&text, from, to);
+        (text, after)
+    };
+    if before == after
+        || !valid()
+        || !ui
+            .CompareElements(&element, &ui.GetFocusedElement()?)?
+            .as_bool()
+        || !original.Compare(&selected(&pattern)?)?.as_bool()
+        || range.GetText(4097)?.to_string() != before
+    {
+        return Ok(());
+    }
+    let mut inputs = Vec::new();
+    for unit in after.encode_utf16() {
+        for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wScan: unit,
+                        dwFlags: flags,
+                        dwExtraInfo: MARK,
+                        ..Default::default()
+                    },
+                },
+            });
+        }
+    }
+    if job.auto {
+        range.Select()?;
+    }
+    if !valid()
+        || !ui
+            .CompareElements(&element, &ui.GetFocusedElement()?)?
+            .as_bool()
+        || selected(&pattern)?.GetText(4097)?.to_string() != before
+    {
+        return Ok(());
+    }
+    if SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) == 0 && job.auto {
+        original.Select()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn confident_words_only() {
+    let o = Options::default();
+    assert_eq!(
+        automatic(None, &o, "ghbdtn", "en-US").as_deref(),
+        Some("привет")
+    );
+    assert_eq!(
+        automatic(None, &o, "руддщ", "ru-RU").as_deref(),
+        Some("hello")
+    );
+    assert!(automatic(None, &o, "ghb", "en-US").is_none());
+    assert!(automatic(
+        None,
+        &Options {
+            exceptions: "Привет".into(),
+            ..o
+        },
+        "ghbdtn",
+        "en-US"
+    )
+    .is_none());
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires an isolated Windows edit control owned by the test fixture"]
+fn focused_edit_fixture() {
+    let pid: u32 = std::env::var("JACKEY_TEST_PID").unwrap().parse().unwrap();
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        let mut active = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut active));
+        assert_eq!(pid, active);
+        CoInitializeEx(None, COINIT_MULTITHREADED).unwrap();
+        let ui: IUIAutomation =
+            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap();
+        let dict: Option<ISpellCheckerFactory> =
+            CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER).ok();
+        let auto = std::env::var("JACKEY_AUTO").is_ok();
+        let options = Options::default();
+        let job = Request {
+            id: 0,
+            window: hwnd.0,
+            options,
+            auto,
+            when: Instant::now(),
+        };
+        replace(&ui, dict.as_ref(), &job, &AtomicU64::new(0)).unwrap();
+        drop(dict);
+        drop(ui);
+        CoUninitialize();
+    }
+}

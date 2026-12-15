@@ -100,6 +100,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            app::layout::layout_options,
+            app::layout::configure_layout,
+            app::commands::light_backgrounds,
             app::totals::input_totals,
             app::window::locate_cursor,
             log,

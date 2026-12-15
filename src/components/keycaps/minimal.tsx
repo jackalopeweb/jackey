@@ -27,10 +27,10 @@ export const MinimalKeycap = ({ event, isPressed }: KeycapProps) => {
     if ((event.isModifier() || text.variant === "icon") && layout.showIcon && display.icon) {
         const Icon = display.icon;
         if (text.variant === "icon" || event.isArrow()) {
-            child = <Icon color={color} size={text.size} />;
+            child = <Icon color="currentColor" size={text.size} />;
         } else {
             child = <>
-                <Icon color={color} size={text.size} />
+                <Icon color="currentColor" size={text.size} />
                 <div style={{ ...textStyle }}>
                     {text.variant === "text" ? display.label : label}
                 </div>
@@ -42,7 +42,7 @@ export const MinimalKeycap = ({ event, isPressed }: KeycapProps) => {
         <motion.div
             animate={{ scale: isPressed ? 0.95 : 1 }}
             transition={{ ease: easeInOutExpo, duration: 0.1 }}
-            className="flex items-center h-full"
+            className="plain-key flex items-center h-full"
             style={textStyle}
         >
             {child}

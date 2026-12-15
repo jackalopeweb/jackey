@@ -67,7 +67,7 @@ export const AppearanceSettings = () => {
                                 {
                                     monitors.map((monitor, index) => (
                                         <SelectItem key={monitor.name} value={monitor.name ?? index.toString()}>
-                                            {monitor.name ?? t('displayIndex', 'Display {{index}}', { index: index + 1 })} ({monitor.size.width}x{monitor.size.height})
+                                            {t('displayIndex', 'Display {{index}}', { index: index + 1 })} ({monitor.size.width}x{monitor.size.height})
                                         </SelectItem>
                                     ))
                                 }

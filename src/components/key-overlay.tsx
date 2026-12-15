@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { easeOutQuint } from "@/lib/utils";
 import { useKeyEvent } from "@/stores/key_event";
 import { useKeyStyle } from "@/stores/key_style";
@@ -79,7 +81,7 @@ export const KeyOverlay = ({ preview }: { preview?: AnimationPreview }) => {
 
     const groupStyle = {
         display: "flex",
-        columnGap: text.size * (appearance.style === "minimal" ? 0.15 : appearance.style === "mint" ? 0.3125 : 0.3),
+        columnGap: text.size * (appearance.style === "minimal" ? 0.75 : appearance.style === "mint" ? 0.3125 : 0.3),
         ...(background.enabled && {
             paddingInline: text.size * 0.4,
             paddingBlock: appearance.style === "minimal" ? text.size * 0.25 : text.size * 0.4,
@@ -88,11 +90,35 @@ export const KeyOverlay = ({ preview }: { preview?: AnimationPreview }) => {
         }),
     }
 
+    const surface = useRef<HTMLDivElement>(null);
+    const visibleLabels = appearance.style === "minimal" ? groups.map(g => g.keys.map(k => k.name).join("+")).join("|") : "";
+    useEffect(() => {
+        if (!visibleLabels) return;
+        let alive = true;
+        let timer: number;
+        const sample = async () => {
+            const nodes = Array.from(surface.current?.querySelectorAll<HTMLElement>(".plain-key") ?? []);
+            const points = nodes.map(node => {
+                const b = node.getBoundingClientRect();
+                return [Math.round(b.left + b.width / 2), Math.round(b.top + 1)];
+            });
+            try {
+                const light = await invoke<boolean[]>("light_backgrounds", { points });
+                if (alive) nodes.forEach((node, i) => {
+                    if (light?.[i] !== undefined) node.dataset.light = String(light[i]);
+                });
+            } finally {
+                if (alive) timer = window.setTimeout(sample, 280);
+            }
+        };
+        void sample();
+        return () => { alive = false; clearTimeout(timer); };
+    }, [visibleLabels, appearance.animation, appearance.alignment, text.size]);
     const variants = keyVariants(appearance.animation, text.size);
 
     if (appearance.animation === "none") {
         return (
-            <div className="w-full h-full flex" style={containerStyle}>
+            <div ref={surface} className="w-full h-full flex" style={containerStyle}>
                 {groups.map((group) => (
                     <div
                         key={group.separate ? group.createdAt + ":drag" : group.createdAt}
@@ -114,7 +140,7 @@ export const KeyOverlay = ({ preview }: { preview?: AnimationPreview }) => {
     }
 
     return (
-        <div className="w-full h-full flex" style={containerStyle}>
+        <div ref={surface} className="w-full h-full flex" style={containerStyle}>
             <AnimatePresence>
                 {groups.map((group) => (
                     <motion.div
