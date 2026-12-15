@@ -146,8 +146,19 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 if key_name.contains('(') {
                     return;
                 }
-                // if key is already marked as pressed, ignore repeat
+                // Repeats only affect the visualization, never shortcuts or statistics.
                 if app_state.pressed_keys.contains(&key_name) {
+                    if app_state.listening {
+                        let _ = app_handle.emit_to(
+                            "main",
+                            "input-repeat",
+                            InputEvent::KeyEvent {
+                                pressed: true,
+                                name: key_name,
+                                label: layout_label(event.platform_code, event.position_code),
+                            },
+                        );
+                    }
                     return;
                 }
                 if app_state.listening {

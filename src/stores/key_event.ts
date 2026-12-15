@@ -39,6 +39,8 @@ export interface KeyEventState {
     lingerDurationMs: number;
     englishLabels: boolean;
     staticHold: boolean;
+    allShortcuts: boolean;
+    heldLabels: Record<string, string | null | undefined>;
     findCursor: boolean;
     toggleShortcut: string[];
 }
@@ -53,6 +55,7 @@ interface KeyEventActions {
     setShowMouseEvents(value: KeyEventState["showMouseEvents"]): void;
     setLingerDurationMs(value: KeyEventState["lingerDurationMs"]): void;
     setEnglishLabels(englishLabels: boolean): void;
+    setAllShortcuts(enabled: boolean): void;
     setStaticHold(staticHold: boolean): void;
     setFindCursor(findCursor: boolean): void;
     setToggleShortcut(value: KeyEventState["toggleShortcut"]): void;
@@ -91,6 +94,8 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         lingerDurationMs: 500,
         englishLabels: true,
         staticHold: false,
+        allShortcuts: false,
+        heldLabels: {},
         findCursor: false,
         toggleShortcut: [RawKey.ShiftLeft, RawKey.F10],
 
@@ -116,6 +121,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             if (Number.isFinite(value)) set({ lingerDurationMs: Math.max(0, Math.round(value)) });
         },
         setEnglishLabels: (englishLabels) => set({ englishLabels }),
+        setAllShortcuts: (allShortcuts) => set({ allShortcuts }),
         setStaticHold: (staticHold) => set({ staticHold }),
         setFindCursor: (findCursor) => set({ findCursor }),
         setToggleShortcut(value: string[]) {
@@ -154,14 +160,13 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         },
         onKeyPress(event: RawKeyEvent) {
             const state = get();
-            if (state.staticHold && state.pressedKeys.includes(event.name)) return;
-            // 0. track physical state
-            const pressedKeys = [...state.pressedKeys];
-            pressedKeys.push(event.name);
-
-            // 1. filter event
-            if (state.filter !== "none" && state.ignoreEvent(pressedKeys)) {
-                set({ pressedKeys });
+            if (state.pressedKeys.includes(event.name)) return;
+            const pressedKeys = [...state.pressedKeys, event.name];
+            const heldLabels = { ...state.heldLabels, [event.name]: event.label };
+            const hasModifier = pressedKeys.some(name => MODIFIERS.has(name));
+            const full = state.allShortcuts && hasModifier && pressedKeys.length > 1;
+            if (!full && state.filter !== "none" && state.ignoreEvent(pressedKeys)) {
+                set({ pressedKeys, heldLabels });
                 return;
             }
 
@@ -171,11 +176,20 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             // Give fast combinations distinct React keys, even within a single millisecond.
             const createdAt = state.showEventHistory ? Math.max(Date.now(), (groups[last]?.createdAt ?? 0) + 1) : 0;
 
+            // A filtered first key must be restored when the rest of the chord arrives.
+            if (full && pressedKeys.slice(0,-1).some(name =>
+                !groups[last]?.keys.some(k => k.name === name))) {
+                if (state.showEventHistory && last >= 0) groups[last] = { ...groups[last], archivedAt: Date.now() };
+                const keys = pressedKeys.map(name => new KeyEvent(name, heldLabels[name]));
+                const next = [...(state.showEventHistory ? groups : []), { keys, createdAt }];
+                set({ pressedKeys, heldLabels, groups: next.slice(-state.maxHistory) });
+                return;
+            }
             // 2. check if pressed again
             const existingKey = last >= 0 ? groups[last].keys.find(gKey => gKey.name === key.name) : undefined;
             if (existingKey) {
                 // history mode, add new group
-                if (state.showEventHistory && groups[last].keys.length > 1) {
+                if (state.showEventHistory && (!state.staticHold || groups[last].keys.length > 1)) {
                     groups[last] = { ...groups[last], archivedAt: Date.now() };
                     const groupKeys: KeyEvent[] = [];
                     groups[last].keys.forEach(gKey => {
@@ -235,7 +249,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
                 groups = groups.slice(groups.length - state.maxHistory);
             }
 
-            set({ pressedKeys, groups });
+            set({ pressedKeys, heldLabels, groups });
         },
         ignoreEvent(pressedKeys) {
             const state = get();
@@ -253,15 +267,17 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             const pressedKeys = state.pressedKeys.filter(keyName => keyName !== event.name);
 
             // update last pressed time
+            const heldLabels = { ...state.heldLabels };
+            delete heldLabels[event.name];
             const groups = [...state.groups];
             const last = groups.length - 1;
 
             const kIndex = last >= 0 ? groups[last].keys.findIndex(key => key.name === event.name) : undefined;
             if (kIndex !== undefined && kIndex >= 0) {
                 groups[last].keys[kIndex].lastPressedAt = Date.now();
-                set({ pressedKeys, groups });
+                set({ pressedKeys, heldLabels, groups });
             } else {
-                set({ pressedKeys });
+                set({ pressedKeys, heldLabels });
             }
         },
         onMouseMove(event: MouseMoveEvent) {
@@ -449,7 +465,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         name: KEY_EVENT_STORE,
         storage: createJSONStorage(() => tauriStorage),
         partialize: (state) => {
-            const { pressedKeys, pressedMouseButton, mouse, groups, shakeCount, ...persistedState } = state;
+            const { heldLabels, pressedKeys, pressedMouseButton, mouse, groups, shakeCount, ...persistedState } = state;
             return persistedState;
         },
     }),

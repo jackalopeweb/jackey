@@ -381,6 +381,105 @@ unsafe fn selected(pattern: &IUIAutomationTextPattern) -> Result<IUIAutomationTe
     selections.GetElement(0)
 }
 
+unsafe fn inject(hwnd: HWND, after: &str, lang: &str, target: &str) -> usize {
+    let mut inputs = Vec::new();
+    for unit in after.encode_utf16() {
+        for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wScan: unit,
+                        dwFlags: flags,
+                        dwExtraInfo: MARK,
+                        ..Default::default()
+                    },
+                },
+            });
+        }
+    }
+    let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize;
+    if sent == inputs.len() && !target.is_empty() && target != lang && GetForegroundWindow() == hwnd
+    {
+        use windows::Win32::{
+            Foundation::{LPARAM, WPARAM},
+            UI::{
+                TextServices::HKL,
+                WindowsAndMessaging::{PostMessageW, WM_INPUTLANGCHANGEREQUEST},
+            },
+        };
+        let mut ids = [HKL::default(); 64];
+        let count = GetKeyboardLayoutList(Some(&mut ids)).max(0) as usize;
+        if let Some(id) = ids.iter().take(count).find(|id| language(id.0) == target) {
+            if GetForegroundWindow() == hwnd {
+                let _ = PostMessageW(hwnd, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(id.0));
+            }
+        }
+    }
+    sent
+}
+
+// Explorer's inline rename control may not expose UIA TextPattern.
+unsafe fn explorer_selection(hwnd: HWND) -> Option<(HWND, usize, String)> {
+    use windows::Win32::{
+        Foundation::{LPARAM, WPARAM},
+        UI::WindowsAndMessaging::*,
+    };
+    let class = |w| {
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(w, &mut buf);
+        String::from_utf16_lossy(&buf[..n as usize])
+    };
+    if !matches!(
+        class(hwnd).as_str(),
+        "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW"
+    ) {
+        return None;
+    }
+    let thread = GetWindowThreadProcessId(hwnd, None);
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    if !GetGUIThreadInfo(thread, &mut info).as_bool() {
+        return None;
+    }
+    let edit = info.hwndFocus;
+    if edit.0 == 0
+        || !class(edit).eq_ignore_ascii_case("Edit")
+        || GetWindowLongW(edit, GWL_STYLE) & (ES_PASSWORD | ES_READONLY) != 0
+    {
+        return None;
+    }
+    let message = |msg, w, l| {
+        let mut result = 0;
+        (SendMessageTimeoutW(
+            edit,
+            msg,
+            WPARAM(w),
+            LPARAM(l),
+            SMTO_ABORTIFHUNG,
+            100,
+            Some(&mut result),
+        )
+        .0 != 0)
+            .then_some(result)
+    };
+    const EM_GETSEL: u32 = 0x00B0;
+    let selection = message(EM_GETSEL, 0, 0)?;
+    let start = selection & 0xffff;
+    let end = selection >> 16;
+    if start >= end || end > 4096 {
+        return None;
+    }
+    let mut buf = [0u16; 4097];
+    let len = message(WM_GETTEXT, buf.len(), buf.as_mut_ptr() as isize)?;
+    if end > len {
+        return None;
+    }
+    Some((edit, selection, String::from_utf16(&buf[start..end]).ok()?))
+}
+
 unsafe fn replace(
     ui: &IUIAutomation,
     dict: Option<&ISpellCheckerFactory>,
@@ -398,6 +497,24 @@ unsafe fn replace(
     };
     if !valid() {
         return Ok(());
+    }
+    if !job.auto {
+        if let Some(selection) = explorer_selection(hwnd) {
+            let lang = language(GetKeyboardLayout(GetWindowThreadProcessId(hwnd, None)).0);
+            let layouts = installed();
+            if let Some((after, target)) = resolve(dict, &selection.2, lang, &layouts, None) {
+                if after != selection.2
+                    && !after
+                        .chars()
+                        .any(|c| r#"<>:"/\|?*"#.contains(c) || c.is_control())
+                    && explorer_selection(hwnd).as_ref() == Some(&selection)
+                    && valid()
+                {
+                    inject(hwnd, &after, lang, target);
+                }
+            }
+            return Ok(());
+        }
     }
     let element = ui.GetFocusedElement()?;
     if element.CurrentProcessId()? as u32 == std::process::id()
@@ -483,22 +600,6 @@ unsafe fn replace(
     {
         return Ok(());
     }
-    let mut inputs = Vec::new();
-    for unit in after.encode_utf16() {
-        for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wScan: unit,
-                        dwFlags: flags,
-                        dwExtraInfo: MARK,
-                        ..Default::default()
-                    },
-                },
-            });
-        }
-    }
     if job.auto {
         range.Select()?;
     }
@@ -510,28 +611,19 @@ unsafe fn replace(
     {
         return Ok(());
     }
-    let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize;
-    if sent == 0 && job.auto {
+    if inject(hwnd, &after, lang, target) == 0 && job.auto {
         original.Select()?;
-    } else if sent == inputs.len() && !target.is_empty() && target != lang && valid() {
-        use windows::Win32::{
-            Foundation::{LPARAM, WPARAM},
-            UI::{
-                TextServices::HKL,
-                WindowsAndMessaging::{PostMessageW, WM_INPUTLANGCHANGEREQUEST},
-            },
-        };
-        let mut ids = [HKL::default(); 64];
-        let count = GetKeyboardLayoutList(Some(&mut ids)).max(0) as usize;
-        if let Some(id) = ids.iter().take(count).find(|id| language(id.0) == target) {
-            if GetForegroundWindow() == hwnd {
-                let _ = PostMessageW(hwnd, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(id.0));
-            }
-        }
     }
     Ok(())
 }
 
+#[test]
+fn rename_selection() {
+    assert_eq!(
+        correction(None, "Yf 1 uj", "en-US", &["en-US", "ru-RU"], None).as_deref(),
+        Some("На 1 го")
+    );
+}
 #[test]
 fn target_layout() {
     let o = Options::default();

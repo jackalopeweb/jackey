@@ -153,12 +153,13 @@ export const KeycapSettings = () => {
     const current = { color, text: text.color, border: border.color };
     const active = match(current);
     const customPalette = active ? saved : current;
-    const palette = customPalette && !match(customPalette) ? [{ name: "custom", primary: customPalette.color.color,
-        secondary: customPalette.color.secondaryColor, text: customPalette.text }, ...colorSchemes] : colorSchemes;
+    const palette = customPalette && !match(customPalette) ? [colorSchemes[0], { name: "custom", primary: customPalette.color.color,
+        secondary: customPalette.color.secondaryColor, text: customPalette.text }, ...colorSchemes.slice(1)] : colorSchemes;
     const choosePalette = (scheme: KeycapTheme) => {
         const custom = scheme.name === "custom" ? customPalette : undefined;
         applyStyle({
             customPalette,
+            ...(scheme.name === "jackey" ? { modifier: { ...modifier, highlight:false } } : {}),
             color: custom?.color ?? { color: scheme.primary, secondaryColor: scheme.secondary, useGradient: false },
             text: { ...text, color: scheme.text },
             border: { ...border, color: custom?.border ?? (scheme.name === "jackey" ? base.border.color : scheme.secondary) }
@@ -215,15 +216,15 @@ export const KeycapSettings = () => {
                 <div className="palette-row" role="group" aria-label={t("paletteTitle", "Colors")}>
                     {palette.map(scheme => {
                         const custom = scheme.name === "custom";
-                        const label = custom ? t("myPalette", "My palette") :
-                            scheme.name === "jackey" ? t("mint", "Mint") + " · jackey" : scheme.name;
+                        const label = custom ? t("editedPalette", "Custom color") :
+                            scheme.name === "jackey" ? t("myPalette", "My palette") : scheme.name;
                         const gradient = custom && customPalette?.color.useGradient;
                         return <button key={scheme.name} aria-pressed={(active?.name ?? "custom") === scheme.name}
                             aria-label={label} title={label} onClick={() => choosePalette(scheme)}
                             style={{ color: scheme.text, background: gradient
                                 ? `linear-gradient(${customPalette.color.angle ?? 180}deg, ${scheme.primary}, ${scheme.secondary})`
                                 : scheme.primary }}>
-                            {custom ? "✦" : "a"}
+                            {scheme.name === "jackey" ? "✦" : "a"}
                         </button>;
                     })}
                 </div>

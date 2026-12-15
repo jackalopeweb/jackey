@@ -12,7 +12,7 @@ import { useKeyStyle } from "@/stores/key_style";
 
 export function Rules() {
     const { t, i18n } = useTranslation();
-    const { englishLabels, setEnglishLabels, staticHold, setStaticHold, findCursor, setFindCursor,
+    const { englishLabels, setEnglishLabels, staticHold, setStaticHold, allShortcuts, setAllShortcuts, findCursor, setFindCursor,
         lingerDurationMs, setLingerDurationMs } = useKeyEvent();
     const { text, layout, setText, setLayout } = useKeyStyle();
     const [launch, setLaunch] = useState<boolean>();
@@ -45,6 +45,8 @@ export function Rules() {
         <Rule label={t("staticHold", "Keep held keys still")}
             description={t("staticHoldHint", "Keep a held key visible without replaying its animation")}
             checked={staticHold} onChange={setStaticHold} />
+        <Rule label={t("allShortcuts", "Show all shortcuts with modifiers (Shift + A, Ctrl + /…)")}
+            checked={allShortcuts} onChange={setAllShortcuts} />
         <Rule label={t("iconsInstead", "Use icons instead of words (Shift, Enter…)")}
             checked={text.variant === "icon"} onChange={enabled => {
                 if (enabled && text.variant !== "icon") {

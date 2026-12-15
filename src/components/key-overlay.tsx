@@ -172,11 +172,17 @@ export const KeyOverlay = ({ preview }: { preview?: AnimationPreview }) => {
                                         layout: { duration: appearance.animationDuration / 3, ease: easeOutQuint },
                                     }}
                                 >
+                                    <motion.div key={staticHold ? 0 : event.pressedCount}
+                                        variants={variants}
+                                        initial={!staticHold && event.pressedCount > 1 ? "hidden" : false}
+                                        animate="visible"
+                                        transition={{ duration: Math.min(.14, appearance.animationDuration), ease: easeOutQuint }}>
                                     <Keycap
                                         event={event}
                                         lastest={group.keys.length - 1 === keyIndex}
                                         isPressed={!preview && group.archivedAt == null && event.in(pressedKeys)}
                                     />
+                                    </motion.div>
                                 </motion.div>
                             ))}
                         </AnimatePresence>

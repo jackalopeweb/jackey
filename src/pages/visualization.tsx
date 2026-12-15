@@ -31,6 +31,16 @@ export function Visualization() {
         if (payload.type === "KeyEvent" && payload.pressed) stopPreview();
         onEvent(payload);
       }),
+      listen<{ name: string }>("input-repeat", ({ payload }) => {
+        const state = useKeyEvent.getState();
+        if (state.staticHold || !state.pressedKeys.includes(payload.name)) return;
+        const group = state.groups[state.groups.length - 1];
+        const key = group?.keys.find(k => k.name === payload.name);
+        // Keep OS auto-repeat from flooding history or restarting every frame.
+        if (!key || group.archivedAt != null || Date.now() - key.lastPressedAt < 180) return;
+        key.press();
+        useKeyEvent.setState({ groups: [...state.groups] });
+      }),
       // Use the real overlay without recording simulated input or changing the listener.
       listen<Omit<AnimationPreview, "groups">>("preview-animation", ({ payload }) => {
         clearTimeout(timeout);
@@ -47,7 +57,7 @@ export function Visualization() {
         stopPreview();
         if (!event.payload) {
           useKeyEvent.setState({
-            pressedKeys: [], groups: [], pressedMouseButton: null, shakeCount: 0,
+            pressedKeys: [], heldLabels: {}, groups: [], pressedMouseButton: null, shakeCount: 0,
             mouse: { ...useKeyEvent.getState().mouse, wheel: 0, lastScrollAt: undefined, dragging: false, dragStart: undefined },
           });
         }

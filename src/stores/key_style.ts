@@ -242,10 +242,18 @@ const createKeyStyleStore = createSyncedStore<KeyStyleStore>(
     }),
     (config) => persist(config, {
         name: KEY_STYLE_STORE,
-        version: 1,
+        version: 2,
         migrate: (stored) => {
             const previous = stored as KeyStyleStore;
             if (previous.mouse?.color?.toLowerCase() === "#009dff") previous.mouse.color = "#01bc8f";
+            // Preserve a previously selected pink gradient as its own swatch.
+            if (previous.color?.color?.toLowerCase() === "#f06292") {
+                previous.customPalette = { color: previous.color, text: previous.text.color, border: previous.border.color };
+                previous.color = { color: "#01bc8f", secondaryColor: "#009c78", useGradient: false };
+                previous.text.color = "#ffffff";
+                previous.border.color = "#1a1a1a";
+                previous.modifier.highlight = false;
+            }
             return previous;
         },
         storage: createJSONStorage(() => tauriStorage),
