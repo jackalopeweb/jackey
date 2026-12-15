@@ -27,7 +27,6 @@ export interface KeyEventState {
         dragging: boolean;
     };
     // ───────────── visual state ─────────────
-    settingsOpen: boolean;
     shakeCount: number;
     groups: KeyGroup[];
     // ───────────── config ─────────────
@@ -78,7 +77,6 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         pressedMouseButton: null,
         mouse: { x: 0, y: 0, wheel: 0, dragging: false },
         groups: <KeyGroup[]>[],
-        settingsOpen: false,
         shakeCount: 0,
         dragThreshold: 50,
         filter: "modifiers",
@@ -170,6 +168,8 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             let groups = [...state.groups];
             const last = groups.length - 1;
             const key = new KeyEvent(event.name, event.label);
+            // Give fast combinations distinct React keys, even within a single millisecond.
+            const createdAt = state.showEventHistory ? Math.max(Date.now(), (groups[last]?.createdAt ?? 0) + 1) : 0;
 
             // 2. check if pressed again
             const existingKey = last >= 0 ? groups[last].keys.find(gKey => gKey.name === key.name) : undefined;
@@ -183,7 +183,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
                             groupKeys.push(gKey.name === key.name ? key : new KeyEvent(gKey.name, gKey.label));
                         }
                     });
-                    groups.push({ keys: groupKeys, createdAt: state.showEventHistory ? Date.now() : 0 });
+                    groups.push({ keys: groupKeys, createdAt });
                 }
                 // replace mode, only currently pressed keys
                 // or
@@ -205,7 +205,6 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             }
             // 3. add to group
             else {
-                const createdAt = state.showEventHistory ? Date.now() : 0;
                 // add new group
                 if (pressedKeys.length === 1 || last < 0) {
                     if (state.showEventHistory) {
@@ -222,7 +221,8 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
                     if (state.showEventHistory && groups[last].keys.some(gKey => !gKey.in(pressedKeys))) {
                         // history mode, partial combination, add new group
                         groups[last] = { ...groups[last], archivedAt: createdAt };
-                        const groupKeys = groups[last].keys.filter(gKey => gKey.in(pressedKeys));
+                        const groupKeys = groups[last].keys.filter(gKey => gKey.in(pressedKeys))
+                            .map(gKey => new KeyEvent(gKey.name, gKey.label));
                         groupKeys.push(key);
                         groups.push({ keys: groupKeys, createdAt });
                     } else {
@@ -404,7 +404,6 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             set({ mouse });
         },
         tick() {
-            // todo: remove pressed keys with unsually long linger duration
             const state = get();
             const now = Date.now();
             let notify = false;
@@ -421,9 +420,6 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
                 }
                 set({ mouse: { ...state.mouse, wheel: 0, lastScrollAt: undefined } });
             }
-
-            // don't remove keys while styling
-            if (state.settingsOpen) return;
 
             // remove keys that have exceeded linger duration
             for (const group of state.groups) {
@@ -453,7 +449,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         name: KEY_EVENT_STORE,
         storage: createJSONStorage(() => tauriStorage),
         partialize: (state) => {
-            const { pressedKeys, pressedMouseButton, mouse, groups, settingsOpen, shakeCount, ...persistedState } = state;
+            const { pressedKeys, pressedMouseButton, mouse, groups, shakeCount, ...persistedState } = state;
             return persistedState;
         },
     }),

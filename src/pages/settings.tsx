@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ChevronLeft, Minus, Monitor, PenTool, Settings as Gear, X, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -124,15 +124,6 @@ export default function Settings() {
     }, []);
     const tab = section.id;
     const sidebarAction = compact ? t("expand", "Expand menu") : t("collapse", "Collapse menu");
-
-    // Retain the last combination for live styling only while editing its appearance.
-    useEffect(() => {
-        const update = () => emitTo("main", "settings-window",
-            !document.hidden && (tab === "customize" || tab === "placement"));
-        update();
-        document.addEventListener("visibilitychange", update);
-        return () => document.removeEventListener("visibilitychange", update);
-    }, [tab]);
 
     return <div ref={shell} className="settings-shell" data-compact={compact}>
         <aside data-tauri-drag-region="">

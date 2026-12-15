@@ -9,9 +9,10 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { KeyStyleState, useKeyStyle } from "@/stores/key_style";
-import { AlignHorizontalCenterIcon, AlignLeftIcon, AlignRightIcon, Download01Icon, PaintBoardIcon, Refresh01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
+import { AlignHorizontalCenterIcon, AlignLeftIcon, AlignRightIcon, Download01Icon, Refresh01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { Shuffle } from "lucide-react";
+import { colord } from "colord";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible";
 import { useTranslation } from 'react-i18next'
 
@@ -110,6 +111,12 @@ export const colorSchemes: KeycapTheme[] = [
     },
 ];
 
+// Older versions rounded some saved swatches through HSL (e.g. #01bc8f to #01bc90).
+function sameColor(a: string, b: string) {
+    const x = colord(a).toRgb(), y = colord(b).toRgb();
+    return x.a === y.a && Math.max(Math.abs(x.r-y.r), Math.abs(x.g-y.g), Math.abs(x.b-y.b)) <= 1;
+}
+
 export const KeycapSettings = () => {
     const { t } = useTranslation()
     const appearance = useKeyStyle(state => state.appearance);
@@ -139,11 +146,14 @@ export const KeycapSettings = () => {
     const applyStyle = useKeyStyle(state => state.applyStyle);
     const saved = useKeyStyle(state => state.customPalette);
     const base = useKeyStyle.getInitialState();
-    const active = colorSchemes.find(s => !color.useGradient &&
-        color.color === s.primary && color.secondaryColor === s.secondary && text.color === s.text &&
-        border.color === (s.name === "jackey" ? base.border.color : s.secondary));
-    const customPalette = active ? saved : { color, text: text.color, border: border.color };
-    const palette = customPalette ? [{ name: "custom", primary: customPalette.color.color,
+    const match = (p: NonNullable<typeof saved>) => colorSchemes.find(s =>
+        !p.color.useGradient && sameColor(p.color.color, s.primary) &&
+        sameColor(p.color.secondaryColor, s.secondary) && sameColor(p.text, s.text) &&
+        (!border.enabled || sameColor(p.border, s.name === "jackey" ? base.border.color : s.secondary)));
+    const current = { color, text: text.color, border: border.color };
+    const active = match(current);
+    const customPalette = active ? saved : current;
+    const palette = customPalette && !match(customPalette) ? [{ name: "custom", primary: customPalette.color.color,
         secondary: customPalette.color.secondaryColor, text: customPalette.text }, ...colorSchemes] : colorSchemes;
     const choosePalette = (scheme: KeycapTheme) => {
         const custom = scheme.name === "custom" ? customPalette : undefined;
@@ -202,32 +212,23 @@ export const KeycapSettings = () => {
         </div>
         <Item variant="muted">
             <ItemActions className="w-full">
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size="icon" aria-label={t("paletteTitle", "Colors")}>
-                            <HugeiconsIcon icon={PaintBoardIcon} />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-56">
-                        <DropdownMenuGroup>
-                            {
-                                palette.map((scheme) => (
-                                    <DropdownMenuItem key={scheme.name} onSelect={() => choosePalette(scheme)}>
-                                        <div
-                                            className="w-4 h-4 flex justify-center items-center mr-1 text-center text-xs border border-muted-foreground/20 rounded-xs"
-                                            style={{ backgroundColor: scheme.primary, color: scheme.text }}
-                                        >
-                                            A</div>
-                                        {scheme.name === "custom" ? t("myPalette", "My palette") :
-                                            scheme.name === "jackey" ? t("mint", "Mint") + " · jackey" : scheme.name}
-                                        {(active?.name ?? "custom") === scheme.name && <span className="ml-auto">✓</span>}
-                                    </DropdownMenuItem>
-                                ))
-                            }
-                        </DropdownMenuGroup>
-                        <DropdownMenuItem onSelect={randomizeStyle}>{t("randomStyle", "Random style")}</DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <div className="palette-row" role="group" aria-label={t("paletteTitle", "Colors")}>
+                    {palette.map(scheme => {
+                        const custom = scheme.name === "custom";
+                        const label = custom ? t("myPalette", "My palette") :
+                            scheme.name === "jackey" ? t("mint", "Mint") + " · jackey" : scheme.name;
+                        const gradient = custom && customPalette?.color.useGradient;
+                        return <button key={scheme.name} aria-pressed={(active?.name ?? "custom") === scheme.name}
+                            aria-label={label} title={label} onClick={() => choosePalette(scheme)}
+                            style={{ color: scheme.text, background: gradient
+                                ? `linear-gradient(${customPalette.color.angle ?? 180}deg, ${scheme.primary}, ${scheme.secondary})`
+                                : scheme.primary }}>
+                            {custom ? "✦" : "a"}
+                        </button>;
+                    })}
+                </div>
+                <Button variant="ghost" size="icon" title={t("randomStyle", "Random style")}
+                    aria-label={t("randomStyle", "Random style")} onClick={randomizeStyle}><Shuffle /></Button>
                 <Button variant="ghost" size="icon" title={resetTitle} aria-label={resetTitle} onClick={resetStyle} className="active:rotate-90">
                     <HugeiconsIcon icon={Refresh01Icon} />
                 </Button>

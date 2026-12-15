@@ -5,7 +5,7 @@ use tauri::{
     include_image,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager,
+    Manager,
 };
 
 mod app;
@@ -59,6 +59,12 @@ pub fn run() {
             });
             app.manage(Mutex::new(app_state));
 
+            let handle = app_handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                app::totals::flush(&handle);
+            });
+
             // start global input listener
             start_listener(app_handle.clone(), toggle_item.clone());
 
@@ -92,20 +98,9 @@ pub fn run() {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 app::window::stop_keeping_on_top();
             }
-
-            if window.label() != "settings" {
-                return;
-            }
-            if matches!(event, tauri::WindowEvent::Destroyed)
-                || matches!(event, tauri::WindowEvent::Resized(_))
-                    && window.is_minimized().unwrap_or(false)
-            {
-                let _ = window
-                    .app_handle()
-                    .emit_to("main", "settings-window", false);
-            }
         })
         .invoke_handler(tauri::generate_handler![
+            app::totals::input_totals,
             app::window::locate_cursor,
             log,
             listening,
@@ -123,5 +118,9 @@ pub fn run() {
         app
     };
 
-    app.run(|_, _| {});
+    app.run(|app, event| {
+        if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            app::totals::flush(app);
+        }
+    });
 }

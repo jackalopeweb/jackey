@@ -37,15 +37,11 @@ export function Visualization() {
         setPreview({ ...payload, groups: [{
           createdAt: performance.now(), keys: [new KeyEvent("ShiftLeft"), new KeyEvent("KeyA")]
         }] });
-        timeout = window.setTimeout(stopPreview, 1100 + payload.animationDuration * 1000);
+        timeout = window.setTimeout(stopPreview, useKeyEvent.getState().lingerDurationMs + payload.animationDuration * 1000);
       }),
       // ───────────── store sync ─────────────
       listenForUpdates<KeyEventStore>(KEY_EVENT_STORE, useKeyEvent.setState),
       listenForUpdates<KeyStyleStore>(KEY_STYLE_STORE, useKeyStyle.setState),
-      // ───────────── settings window open/close ─────────────
-      listen<boolean>("settings-window", (event) => {
-        useKeyEvent.setState({ settingsOpen: event.payload });
-      }),
       // ───────────── listener toggle ─────────────
       listen<boolean>("listening-toggle", (event) => {
         stopPreview();

@@ -312,10 +312,10 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
   margin-bottom: calc(31 * var(--u));
 }
 .customize-switch button {
-  position: relative; padding-bottom: .28em; transition: color .18s, transform .2s;
+  position: relative; padding-bottom: .28em; transition: color .18s;
 }
 .customize-switch button:is(:hover, [aria-pressed="true"]) { color: var(--mint); }
-.customize-switch button:hover { transform: translateY(-2px); }
+
 .customize-switch button::before, .active-tab {
   position: absolute; inset: auto 0 0; height: 2px; background: var(--mint); border-radius: 2px;
 }
@@ -333,12 +333,22 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
 .style-choices button {
   display: grid; place-items: center; border-radius: 16px; height: 76px;
   background: var(--background); border: 1px solid var(--input); overflow: hidden;
-  transition: border-color .2s, transform .2s, background .2s;
+  transition: border-color .2s, background .2s;
 }
-.style-choices button:hover { transform: translateY(-2px); border-color: var(--mint); }
+.style-choices button:hover { border-color: var(--mint); }
 .style-choices button[aria-pressed=true] { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); background: var(--tint); }
 .key-sample { display: flex; align-items: center; justify-content: center; pointer-events: none; line-height: 1.5; }
-.style-choices button:has([data-minimal=true]) { background: #56625e; }
+.style-choices button:has([data-minimal=true]) { background: var(--background); }
+.key-sample[data-minimal=true] > div { color: var(--ink) !important; }
+.palette-row { display: flex; flex-wrap: wrap; gap: 7px; padding: 4px; }
+.palette-row button {
+  width: clamp(24px, 2.15vw, 28px); aspect-ratio: 1; border-radius: 9px;
+  font-size: 15px; font-weight: 550; line-height: 1;
+  box-shadow: inset 0 0 0 1px #00000012; outline: 2px solid transparent;
+  outline-offset: 2px; transition: outline-color .16s;
+}
+.palette-row button:hover { outline-color: var(--input); }
+.palette-row button:is([aria-pressed=true], :focus-visible) { outline-color: var(--mint); }
 .settings-scroll { scroll-padding-block: 16px 42px; }
 .range-edit { display: flex; gap: .35em; align-items: center; font-size: 15px; }
 .range-edit > div { width: 84px; height: 34px; }
@@ -400,3 +410,11 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
 @media (prefers-reduced-motion: reduce) {
   .settings-shell aside, .settings-shell aside * { transition: none; }
 }
+
+.input-totals {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 30px;
+  margin-top: calc(32 * var(--u)); font-size: 15px; color: var(--muted-foreground);
+}
+.input-totals span { display: inline-flex; align-items: center; gap: 8px; }
+.input-totals svg { color: var(--mint); width: 20px; }
+.input-totals b { color: var(--ink); font-weight: 550; font-size: 19px; font-variant-numeric: tabular-nums; }

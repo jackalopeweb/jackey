@@ -14,6 +14,7 @@ pub struct TrayMenuItems {
 #[derive(Default)]
 pub struct AppState {
     pub listening: bool,
+    pub counter: super::totals::InputCounter,
     pub pressed_keys: Vec<String>,
     pub toggle_shortcut: Vec<String>,
     pub locale: String,
@@ -77,6 +78,7 @@ impl AppState {
 
         Self {
             listening: true,
+            counter: super::totals::InputCounter::load(app),
             pressed_keys: vec![],
             toggle_shortcut,
             locale,
@@ -125,6 +127,7 @@ impl AppState {
     }
 
     pub fn toggle_listener(&mut self, app: &tauri::AppHandle, toggle: &tauri::menu::MenuItem<Wry>) {
+        self.counter.cancel();
         self.listening = !self.listening;
         let labels = tray_labels(&self.locale);
 

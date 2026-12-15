@@ -140,6 +140,10 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 if app_state.pressed_keys.contains(&key_name) {
                     return;
                 }
+                if app_state.listening {
+                    let state = &mut *app_state;
+                    state.counter.press(&state.pressed_keys, &key_name);
+                }
                 // record key as pressed
                 app_state.pressed_keys.push(key_name);
                 // check if toggle shortcut is pressed
@@ -168,6 +172,9 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 if key_name.contains('(') {
                     return;
                 }
+                if app_state.listening {
+                    app_state.counter.release(&key_name);
+                }
                 // remove key from pressed keys
                 app_state.pressed_keys.retain(|k| k != &key_name);
             }
@@ -175,6 +182,9 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
             // emit event if listening
             if !app_state.listening {
                 return;
+            }
+            if matches!(event.event_type, EventType::ButtonPress(_)) {
+                app_state.counter.totals.clicks += 1;
             }
             let input_event = match event.event_type {
                 EventType::KeyPress(key) => Some(InputEvent::KeyEvent {

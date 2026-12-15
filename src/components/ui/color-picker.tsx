@@ -102,9 +102,11 @@ export const ColorPicker = ({
     }
   }, [value]);
 
-  // Notify parent of changes
+  // Only edits should round-trip through HSL. Opening a picker must preserve the exact RGB value.
+  const edited = useRef(false);
   useEffect(() => {
-    if (onChange) {
+    if (edited.current && onChange) {
+      edited.current = false;
       const color = colord({ h: hue, s: saturation, l: lightness, a: alpha / 100 });
       const newHex = color.toHex();
       // Only fire onChange if the new color is different from the prop passed in.
@@ -126,10 +128,10 @@ export const ColorPicker = ({
         lightness,
         alpha,
         mode,
-        setHue,
-        setSaturation,
-        setLightness,
-        setAlpha,
+        setHue: next => { edited.current = true; setHue(next); },
+        setSaturation: next => { edited.current = true; setSaturation(next); },
+        setLightness: next => { edited.current = true; setLightness(next); },
+        setAlpha: next => { edited.current = true; setAlpha(next); },
         setMode,
       }}
     >
