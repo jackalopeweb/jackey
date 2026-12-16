@@ -124,6 +124,10 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
         println!("Starting global input listener...");
         #[cfg(target_os = "windows")]
         let mut correction = super::layout::win::Trigger::new();
+        #[cfg(windows)]
+        let privacy = super::privacy::Guard::start(app_handle.clone());
+        #[cfg(windows)]
+        let (mut gesture, lens) = (super::lens::Gesture::default(), super::lens::worker());
         let mut detector = ShakeDetector::default();
 
         if let Err(err) = listen(move |event| {
@@ -134,6 +138,7 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
             #[cfg(target_os = "windows")]
             if matches!(event.event_type, EventType::ButtonPress(_)) {
                 correction.cancel();
+                gesture.cancel();
             }
             // get app state
             let state = app_handle.state::<Mutex<AppState>>();
@@ -149,18 +154,20 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 // Repeats only affect the visualization, never shortcuts or statistics.
                 if app_state.pressed_keys.contains(&key_name) {
                     if app_state.listening {
-                        let _ = app_handle.emit_to(
-                            "main",
-                            "input-repeat",
-                            InputEvent::KeyEvent {
-                                pressed: true,
-                                name: key_name,
-                                label: layout_label(event.platform_code, event.position_code),
-                            },
-                        );
+                        let repeat = InputEvent::KeyEvent {
+                            pressed: true,
+                            name: key_name,
+                            label: layout_label(event.platform_code, event.position_code),
+                        };
+                        #[cfg(windows)]
+                        privacy.send("input-repeat", repeat);
+                        #[cfg(not(windows))]
+                        let _ = app_handle.emit_to("main", "input-repeat", repeat);
                     }
                     return;
                 }
+                #[cfg(windows)]
+                gesture.press(&key_name, app_state.pressed_keys.is_empty(), &lens);
                 if app_state.listening {
                     let state = &mut *app_state;
                     state.counter.press(&state.pressed_keys, &key_name);
@@ -199,6 +206,8 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                     app_state.counter.release(&key_name);
                 }
                 // remove key from pressed keys
+                #[cfg(windows)]
+                gesture.release(&key_name, &lens);
                 app_state.pressed_keys.retain(|k| k != &key_name);
                 #[cfg(target_os = "windows")]
                 correction.release(&app_state.layout, app_state.pressed_keys.is_empty());
@@ -255,6 +264,11 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 }
             };
 
+            #[cfg(windows)]
+            if let Some(key @ InputEvent::KeyEvent { .. }) = input_event {
+                privacy.send("input-event", key);
+                return;
+            }
             app_handle.emit("input-event", input_event).unwrap();
         }) {
             eprintln!("rdev listen failed: {:?}", err);

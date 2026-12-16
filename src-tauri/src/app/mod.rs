@@ -5,3 +5,8 @@ mod shake;
 pub mod state;
 pub mod totals;
 pub mod window;
+
+#[cfg(windows)]
+mod privacy;
+
+#[cfg(windows)] mod lens;

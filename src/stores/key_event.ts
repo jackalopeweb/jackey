@@ -41,12 +41,15 @@ export interface KeyEventState {
     staticHold: boolean;
     allShortcuts: boolean;
     heldLabels: Record<string, string | null | undefined>;
+    lensEnabled: boolean;
+    setLensEnabled(enabled:boolean): void;
     findCursor: boolean;
     toggleShortcut: string[];
 }
 
 interface KeyEventActions {
     // ───────────── setters ─────────────
+    applyPreferences(value: Partial<KeyEventState>): void;
     setDragThreshold(value: KeyEventState["dragThreshold"]): void;
     setFilter(value: KeyEventState["filter"]): void;
     setAllowedKeys(keys: KeyEventState["allowedKeys"]): void;
@@ -73,6 +76,10 @@ interface KeyEventActions {
 
 export type KeyEventStore = KeyEventState & KeyEventActions;
 
+// Only settings writes preferences. Skip cloning and encoding the entire
+// preferences object on every mouse move in the read-only overlay.
+const isSettings = getCurrentWindow().label === "settings";
+const eventStorage = createJSONStorage<Partial<KeyEventStore>>(() => tauriStorage)!;
 const createKeyEventStore = createSyncedStore<KeyEventStore>(
     KEY_EVENT_STORE,
     (set, get) => ({
@@ -93,12 +100,15 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         showMouseEvents: true,
         lingerDurationMs: 500,
         englishLabels: true,
-        staticHold: false,
+        staticHold: true,
         allShortcuts: false,
         heldLabels: {},
+        lensEnabled: false,
+        setLensEnabled: (lensEnabled) => set({ lensEnabled }),
         findCursor: false,
         toggleShortcut: [RawKey.ShiftLeft, RawKey.F10],
 
+        applyPreferences: (value) => set(value),
         setDragThreshold(value: number) {
             set({ dragThreshold: value });
         },
@@ -189,7 +199,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
             const existingKey = last >= 0 ? groups[last].keys.find(gKey => gKey.name === key.name) : undefined;
             if (existingKey) {
                 // history mode, add new group
-                if (state.showEventHistory && (!state.staticHold || groups[last].keys.length > 1)) {
+                if (state.showEventHistory && (!state.staticHold || groups[last].keys.length !== pressedKeys.length || groups[last].keys.some(k => !k.in(pressedKeys)))) {
                     groups[last] = { ...groups[last], archivedAt: Date.now() };
                     const groupKeys: KeyEvent[] = [];
                     groups[last].keys.forEach(gKey => {
@@ -207,7 +217,8 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
                     groups[last].keys.forEach(gKey => {
                         if (gKey.name === key.name) {
                             // update existing key's pressed count and time
-                            existingKey.press();
+                            if (!state.staticHold) existingKey.press();
+                            else existingKey.lastPressedAt = Date.now();
                             existingKey.label = event.label;
                             groupKeys.push(existingKey);
                         } else if (gKey.in(pressedKeys)) {
@@ -463,12 +474,13 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
     }),
     (config) => persist(config, {
         name: KEY_EVENT_STORE,
-        storage: createJSONStorage(() => tauriStorage),
+        storage: isSettings ? eventStorage : { ...eventStorage, setItem: () => {} },
         partialize: (state) => {
+            if (!isSettings) return state;
             const { heldLabels, pressedKeys, pressedMouseButton, mouse, groups, shakeCount, ...persistedState } = state;
             return persistedState;
         },
     }),
 );
 
-export const useKeyEvent = createKeyEventStore(getCurrentWindow().label === "settings");
+export const useKeyEvent = createKeyEventStore(isSettings);

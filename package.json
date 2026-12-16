@@ -1,7 +1,7 @@
 {
   "name": "jackey",
   "private": true,
-  "version": "2.1.13",
+  "version": "2.1.16",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -47,6 +47,7 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.18",
+    "valibot": "1.6.0",
     "vaul": "^1.1.2",
     "zustand": "^5.0.9"
   },

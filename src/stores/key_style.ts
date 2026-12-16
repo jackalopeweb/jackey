@@ -3,10 +3,6 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { tauriStorage } from "./storage";
 import { createSyncedStore } from "./sync";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { open, save } from "@tauri-apps/plugin-dialog";
-import { toast } from "sonner";
-import i18next from 'i18next'
 
 export const KEY_STYLE_STORE = "key_style_store";
 
@@ -98,15 +94,13 @@ interface KeyStyleActions {
     setBorder: (border: Partial<BorderSettings>) => void;
     setBackground: (background: Partial<BackgroundSettings>) => void;
     setMouse: (mouse: Partial<MouseSettings>) => void;
-    import: () => Promise<void>;
-    export: () => Promise<void>;
 }
 
 export type KeyStyleStore = KeyStyleState & KeyStyleActions;
 
 const createKeyStyleStore = createSyncedStore<KeyStyleStore>(
     KEY_STYLE_STORE,
-    (set, get) => ({
+    (set) => ({
         appearance: {
             monitor: null,
             flexDirection: "column",
@@ -173,72 +167,6 @@ const createKeyStyleStore = createSyncedStore<KeyStyleStore>(
         setBorder: (border) => set((state) => ({ border: { ...state.border, ...border } })),
         setBackground: (background) => set((state) => ({ background: { ...state.background, ...background } })),
         setMouse: (mouse) => set((state) => ({ mouse: { ...state.mouse, ...mouse } })),
-
-        import: async () => {
-            try {
-                const filePath = await open({
-                    multiple: false,
-                    filters: [{
-                        name: i18next.t('jsonFiles', 'JSON Files'),
-                        extensions: ['json']
-                    }]
-                });
-                if (!filePath || typeof filePath !== 'string') return;
-
-                const content = await readTextFile(filePath);
-                const parsedData: KeyStyleState = JSON.parse(content);
-
-                if (
-                    !parsedData.appearance || !parsedData.layout || !parsedData.color ||
-                    !parsedData.modifier || !parsedData.text || !parsedData.border ||
-                    !parsedData.background || !parsedData.mouse
-                ) {
-                    toast.warning(i18next.t('invalidFileFormat', 'Invalid file format'), { description: filePath });
-                    return;
-                }
-                set(() => ({
-                    appearance: parsedData.appearance,
-                    layout: parsedData.layout,
-                    color: parsedData.color,
-                    modifier: parsedData.modifier,
-                    text: parsedData.text,
-                    border: parsedData.border,
-                    background: parsedData.background,
-                    mouse: parsedData.mouse,
-                }));
-                toast.success(i18next.t('importDone', 'Imported successfully'), { description: filePath });
-            } catch (err) {
-                toast.error(i18next.t('errorImportingFile', 'Error importing file'), {
-                    description: err instanceof Error ? err.message : String(err),
-                })
-            }
-        },
-        export: async () => {
-            const state = get();
-            const exportData: KeyStyleState = {
-                appearance: state.appearance,
-                layout: state.layout,
-                color: state.color,
-                modifier: state.modifier,
-                text: state.text,
-                border: state.border,
-                background: state.background,
-                mouse: state.mouse,
-            };
-            try {
-                const filePath = await save({
-                    defaultPath: "key_style.json",
-                    filters: [{ name: i18next.t('jsonFiles', 'JSON Files'), extensions: ["json"] }],
-                });
-                if (!filePath) return;
-                await writeTextFile(filePath, JSON.stringify(exportData, null, 2));
-                toast.success(i18next.t('exportDone', 'Exported successfully'), { description: filePath });
-            } catch (err) {
-                toast.error(i18next.t('errorExportingFile', 'Error exporting file'), {
-                    description: err instanceof Error ? err.message : String(err),
-                })
-            }
-        }
     }),
     (config) => persist(config, {
         name: KEY_STYLE_STORE,

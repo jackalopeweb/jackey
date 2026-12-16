@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Startup } from "./startup";
+import { Transfer } from "./transfer";
 import { invoke } from '@tauri-apps/api/core';
 
 import { ShortcutRecorder } from '@/components/shortcut-recorder';
@@ -29,17 +32,8 @@ import { toast } from 'sonner'
 
 export const GeneralSettings = () => {
     const { t, i18n } = useTranslation()
-    const {
-        filter, setFilter,
-        allowedKeys,
-        showEventHistory, setShowEventHistory,
-        maxHistory, setMaxHistory,
-        toggleShortcut, setToggleShortcut
-    } = useKeyEvent();
-
-    const direction = useKeyStyle(state => state.appearance.flexDirection);
-    const setAppearance = useKeyStyle(state => state.setAppearance);
-
+    const [revision,refresh] = useState(0);
+    const { toggleShortcut, setToggleShortcut } = useKeyEvent();
     return <div className="options">
         <Item variant="muted">
             <ItemContent><ItemTitle>{t("theme", "Theme")}</ItemTitle></ItemContent>
@@ -78,6 +72,40 @@ export const GeneralSettings = () => {
             </ItemActions>
         </Item>
 
+        <Startup key={revision} />
+        <Item variant="muted">
+            <ItemHeader className="flex-col items-start">
+                <ItemTitle>
+                    <HugeiconsIcon icon={ToggleOnIcon} size="1em" /> {t('toggleShortcut', 'Toggle Shortcut')}
+                </ItemTitle>
+                <ItemDescription>
+                    {t('globalShortcutToShowhideTheKeyVisualizer', 'Global shortcut to show/hide the key visualizer, click box to set')}
+                </ItemDescription>
+            </ItemHeader>
+            <ItemContent>
+                <ShortcutRecorder value={toggleShortcut} onChange={shortcut => {
+                    setToggleShortcut(shortcut);
+                    invoke('set_toggle_shortcut', { shortcut });
+                }} />
+            </ItemContent>
+        </Item>
+        <Transfer refresh={()=>refresh(n=>n+1)} />
+    </div>;
+}
+
+export function InputFilters() {
+    const { t } = useTranslation();
+    const {
+        filter, setFilter,
+        allowedKeys,
+        showEventHistory, setShowEventHistory,
+        maxHistory, setMaxHistory,
+    } = useKeyEvent();
+
+    const direction = useKeyStyle(state => state.appearance.flexDirection);
+    const setAppearance = useKeyStyle(state => state.setAppearance);
+
+    return <div className="options">
         <Item variant="muted">
             <ItemContent>
                 <ItemTitle>
@@ -113,7 +141,7 @@ export const GeneralSettings = () => {
                     type="single"
                     variant="outline"
                     value={filter}
-                    onValueChange={(value) => setFilter(value as KeyEventState["filter"])}
+                    onValueChange={(value) => value && setFilter(value as KeyEventState["filter"])}
                 >
                     <ToggleGroupItem value="none" aria-label={t('noFilter', 'No Filter')}>{t('off', 'Off')}</ToggleGroupItem>
                     <ToggleGroupItem value="modifiers" aria-label={t('modifiersOnly', 'Modifiers Only')}>{t('hotkeys', 'Hotkeys')}</ToggleGroupItem>
@@ -168,21 +196,5 @@ export const GeneralSettings = () => {
             </Item>
         </div>
 
-        <Item variant="muted">
-            <ItemHeader className="flex-col items-start">
-                <ItemTitle>
-                    <HugeiconsIcon icon={ToggleOnIcon} size="1em" /> {t('toggleShortcut', 'Toggle Shortcut')}
-                </ItemTitle>
-                <ItemDescription>
-                    {t('globalShortcutToShowhideTheKeyVisualizer', 'Global shortcut to show/hide the key visualizer, click box to set')}
-                </ItemDescription>
-            </ItemHeader>
-            <ItemContent>
-                <ShortcutRecorder value={toggleShortcut} onChange={shortcut => {
-                    setToggleShortcut(shortcut);
-                    invoke('set_toggle_shortcut', { shortcut });
-                }} />
-            </ItemContent>
-        </Item>
     </div>;
 }

@@ -1,3 +1,4 @@
+import { Rule } from "./rule";
 import { AlignmentSelector } from "@/components/ui/alignment-selector";
 import { Button } from "@/components/ui/button";
 import { ColorInput } from "@/components/ui/color-picker";
@@ -9,7 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { KeyStyleState, useKeyStyle } from "@/stores/key_style";
-import { AlignHorizontalCenterIcon, AlignLeftIcon, AlignRightIcon, Download01Icon, Refresh01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
+import { AlignHorizontalCenterIcon, AlignLeftIcon, AlignRightIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Shuffle } from "lucide-react";
 import { colord } from "colord";
@@ -140,8 +141,6 @@ export const KeycapSettings = () => {
     const background = useKeyStyle(state => state.background);
     const setBackgroundStyle = useKeyStyle(state => state.setBackground);
 
-    const importStyle = useKeyStyle(state => state.import);
-    const exportStyle = useKeyStyle(state => state.export);
 
     const applyStyle = useKeyStyle(state => state.applyStyle);
     const saved = useKeyStyle(state => state.customPalette);
@@ -234,12 +233,6 @@ export const KeycapSettings = () => {
                     <HugeiconsIcon icon={Refresh01Icon} />
                 </Button>
 
-                <Button variant="outline" size="sm" className="ml-auto" onClick={importStyle}>
-                    <HugeiconsIcon icon={Download01Icon} className="mr-2" /> {t('import', 'Import')}
-                </Button>
-                <Button variant="outline" size="sm" onClick={exportStyle}>
-                    <HugeiconsIcon icon={Upload01Icon} className="mr-2" /> {t('export', 'Export')}
-                </Button>
             </ItemActions>
         </Item>
 
@@ -248,6 +241,17 @@ export const KeycapSettings = () => {
                 <h2 className="text-sm text-muted-foreground font-medium">{t('text', 'Text')}</h2>
             </CollapsibleTrigger>
             <CollapsibleContent className="flex flex-col gap-y-4 pt-4">
+                <Rule label={t("iconsInstead", "Use icons instead of words (Shift, Enter…)")}
+                    checked={text.variant === "icon"} onChange={enabled => {
+                        if (enabled && text.variant !== "icon") {
+                            setTextStyle({ variant: "icon", beforeIcons: { variant: text.variant, showIcon: layout.showIcon } });
+                            setLayoutStyle({ showIcon: true });
+                        } else {
+                            setTextStyle({ variant: text.beforeIcons?.variant ?? "text-short", beforeIcons: undefined });
+                            setLayoutStyle({ showIcon: text.beforeIcons?.showIcon ?? false });
+                        }
+                    }} />
+
                 <ItemGrid className="md:grid-cols-[240px_1fr]">
                     <AlignmentSelector
                         value={text.alignment}
@@ -297,7 +301,7 @@ export const KeycapSettings = () => {
                             <ItemActions>
                                 <ToggleGroup
                                     type="single"
-                                    data-case-picker="" value={text.caps} onValueChange={(value) => setTextStyle({ caps: value as KeyStyleState["text"]["caps"] })}
+                                    data-case-picker="" value={text.caps} onValueChange={(value) => value && setTextStyle({ caps: value as KeyStyleState["text"]["caps"] })}
                                     variant="outline"
                                     className="w-28"
                                 >
@@ -359,7 +363,7 @@ export const KeycapSettings = () => {
                             <ToggleGroup
                                 type="single"
                                 value={layout.iconAlignment}
-                                onValueChange={(value) => setLayoutStyle({ iconAlignment: value as KeyStyleState["layout"]["iconAlignment"] })}
+                                onValueChange={(value) => value && setLayoutStyle({ iconAlignment: value as KeyStyleState["layout"]["iconAlignment"] })}
                                 variant="outline"
                                 className="w-28"
                                 disabled={!layout.showIcon}

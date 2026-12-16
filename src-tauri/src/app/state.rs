@@ -22,6 +22,7 @@ pub struct AppState {
     pub tray_menu_items: Option<TrayMenuItems>,
 
     pub monitor_name: Option<String>,
+    pub monitor_size: (u32, u32),
     pub monitor_scale: f64,
     pub monitor_position: (i32, i32),
 }
@@ -86,6 +87,7 @@ impl AppState {
             locale,
             tray_menu_items: None,
             monitor_name: None,
+            monitor_size: (0, 0),
             monitor_scale: 1.0,
             monitor_position: (0, 0),
         }

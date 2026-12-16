@@ -121,6 +121,7 @@ pub fn run() {
             listening,
             toggle_listening,
             set_locale,
+            app::commands::set_lens_enabled,
             set_toggle_shortcut,
             set_main_window_monitor
         ])

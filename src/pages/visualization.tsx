@@ -9,6 +9,9 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState, } from "react";
 
 export function Visualization() {
+  const [epoch, reset] = useState(0);
+  const enabled = useKeyEvent(s => s.lensEnabled);
+  useEffect(() => { void invoke("set_lens_enabled", { enabled }); }, [enabled]);
   const monitor = useKeyStyle((state) => state.appearance.monitor);
   const onEvent = useKeyEvent((state) => state.onEvent);
   const tick = useKeyEvent((state) => state.tick);
@@ -26,9 +29,18 @@ export function Visualization() {
       setPreview(undefined);
     };
     const unlistenPromises = [
+      listen("privacy-clear", () => {
+        reset(n => n + 1);
+        stopPreview();
+        useKeyEvent.setState({ pressedKeys: [], heldLabels: {}, groups: [] });
+      }),
       // ───────────── input event listener ─────────────
       listen<EventPayload>("input-event", ({ payload }) => {
         if (payload.type === "KeyEvent" && payload.pressed) stopPreview();
+        if (useKeyStyle.getState().appearance.monitor == null &&
+            (payload.type === "KeyEvent" || payload.type === "MouseButtonEvent") && payload.pressed) {
+          void invoke("set_main_window_monitor", { monitorName: payload.type === "KeyEvent" ? "@active" : "@cursor" });
+        }
         onEvent(payload);
       }),
       listen<{ name: string }>("input-repeat", ({ payload }) => {
@@ -36,8 +48,16 @@ export function Visualization() {
         if (state.staticHold || !state.pressedKeys.includes(payload.name)) return;
         const group = state.groups[state.groups.length - 1];
         const key = group?.keys.find(k => k.name === payload.name);
-        // Keep OS auto-repeat from flooding history or restarting every frame.
+        // Limit OS repeat to one visible step per 180 ms.
         if (!key || group.archivedAt != null || Date.now() - key.lastPressedAt < 180) return;
+        if (state.showEventHistory) {
+          const now = Date.now();
+          const keys = group.keys.filter(k => k.in(state.pressedKeys)).map(k => new KeyEvent(k.name, k.label));
+          const groups = [...state.groups.slice(0,-1), { ...group, archivedAt: now },
+            { keys, createdAt: Math.max(now, group.createdAt + 1) }];
+          useKeyEvent.setState({ groups: groups.slice(-state.maxHistory) });
+          return;
+        }
         key.press();
         useKeyEvent.setState({ groups: [...state.groups] });
       }),
@@ -75,9 +95,9 @@ export function Visualization() {
 
   useEffect(() => {
     const set_monitor = async () => {
-      if (!monitor) return;
+
       try {
-        await invoke("set_main_window_monitor", { monitorName: monitor });
+        await invoke("set_main_window_monitor", { monitorName: monitor ?? "@active" });
       } catch (error) {
         console.error("Failed to set monitor:", error);
       }
@@ -89,6 +109,6 @@ export function Visualization() {
 
   return <div className="w-screen h-screen relative overflow-hidden">
     {isListening && <MouseOverlay />}
-    <KeyOverlay key={preview ? "preview" : "live"} preview={preview} />
+    <KeyOverlay key={preview ? "preview" : epoch} preview={preview} />
   </div>;
 }

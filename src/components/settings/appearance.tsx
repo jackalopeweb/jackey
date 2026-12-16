@@ -41,7 +41,7 @@ export const AppearanceSettings = () => {
 
         <h2 className="text-sm text-muted-foreground font-medium">{t('position', 'Position')}</h2>
         {
-            monitors.length > 1 &&
+            monitors.length > 0 &&
             <Item variant="muted">
                 <ItemContent>
                     <ItemTitle>
@@ -54,16 +54,17 @@ export const AppearanceSettings = () => {
                 </ItemContent>
                 <ItemActions>
                     <Select
-                        value={appearance.monitor ?? monitors[0].name ?? ""}
+                        value={appearance.monitor ?? "smart"}
                         onValueChange={(value) => {
-                            setAppearance({ monitor: value });
+                            setAppearance({ monitor: value === "smart" ? null : value });
                         }}
                     >
-                        <SelectTrigger className="w-32">
+                        <SelectTrigger className="w-auto">
                             <SelectValue placeholder={t('selectDisplay', 'Select Display')} />
                         </SelectTrigger>
                         <SelectContent>
                             <SelectGroup>
+                                <SelectItem value="smart">Smart Monitor</SelectItem>
                                 {
                                     monitors.map((monitor, index) => (
                                         <SelectItem key={monitor.name} value={monitor.name ?? index.toString()}>

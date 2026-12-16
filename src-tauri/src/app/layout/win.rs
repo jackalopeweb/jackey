@@ -1,3 +1,5 @@
+#[path = "corel.rs"]
+mod corel;
 use super::{convert, modifier, rows, same_keys, Options};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -399,8 +401,13 @@ unsafe fn inject(hwnd: HWND, after: &str, lang: &str, target: &str) -> usize {
         }
     }
     let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize;
-    if sent == inputs.len() && !target.is_empty() && target != lang && GetForegroundWindow() == hwnd
-    {
+    if sent == inputs.len() {
+        switch_layout(hwnd, lang, target);
+    }
+    sent
+}
+unsafe fn switch_layout(hwnd: HWND, lang: &str, target: &str) {
+    if !target.is_empty() && target != lang && GetForegroundWindow() == hwnd {
         use windows::Win32::{
             Foundation::{LPARAM, WPARAM},
             UI::{
@@ -416,7 +423,6 @@ unsafe fn inject(hwnd: HWND, after: &str, lang: &str, target: &str) -> usize {
             }
         }
     }
-    sent
 }
 
 // Explorer's inline rename control may not expose UIA TextPattern.
@@ -430,9 +436,10 @@ unsafe fn explorer_selection(hwnd: HWND) -> Option<(HWND, usize, String)> {
         let n = GetClassNameW(w, &mut buf);
         String::from_utf16_lossy(&buf[..n as usize])
     };
+    let top_class = class(hwnd);
     if !matches!(
-        class(hwnd).as_str(),
-        "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW"
+        top_class.as_str(),
+        "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW" | "#32770"
     ) {
         return None;
     }
@@ -450,6 +457,19 @@ unsafe fn explorer_selection(hwnd: HWND) -> Option<(HWND, usize, String)> {
         || GetWindowLongW(edit, GWL_STYLE) & (ES_PASSWORD | ES_READONLY) != 0
     {
         return None;
+    }
+    // File dialogs share #32770 with unrelated dialogs. Limit this path to
+    // the standard file-name edit or its combo inside the shell dialog.
+    if top_class == "#32770" {
+        let parent = GetParent(edit);
+        let combo = class(parent).eq_ignore_ascii_case("ComboBox");
+        let modern_name = GetDlgCtrlID(edit) == 0x3e9
+            && class(GetParent(parent)) == "FloatNotifySink"
+            && class(GetParent(GetParent(parent))) == "DirectUIHWND";
+        if GetDlgCtrlID(edit) != 0x480 && !(combo && (GetDlgCtrlID(parent) == 0x47c || modern_name))
+        {
+            return None;
+        }
     }
     let message = |msg, w, l| {
         let mut result = 0;
@@ -488,6 +508,26 @@ fn editable_control(kind: UIA_CONTROLTYPE_ID, read_only: Option<bool>) -> bool {
     [UIA_EditControlTypeId, UIA_DocumentControlTypeId].contains(&kind) && read_only != Some(true)
 }
 
+fn resolve_filename<'a>(
+    dict: Option<&ISpellCheckerFactory>,
+    name: &str,
+    lang: &str,
+    layouts: &[&'a str],
+) -> Option<(String, &'a str)> {
+    let (stem, suffix) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric()) => {
+            (stem, &name[stem.len()..])
+        }
+        _ => (name, ""),
+    };
+    if !stem.chars().any(char::is_alphabetic) {
+        return None;
+    }
+    let (mut after, target) = resolve(dict, stem, lang, layouts, None)?;
+    after.push_str(suffix);
+    Some((after, target))
+}
+
 unsafe fn replace(
     ui: &IUIAutomation,
     dict: Option<&ISpellCheckerFactory>,
@@ -507,10 +547,14 @@ unsafe fn replace(
         return Ok(());
     }
     if !job.auto {
+        if corel::matches_window(hwnd) {
+            let _ = corel::correct(hwnd, dict, valid);
+            return Ok(());
+        }
         if let Some(selection) = explorer_selection(hwnd) {
             let lang = language(GetKeyboardLayout(GetWindowThreadProcessId(hwnd, None)).0);
             let layouts = installed();
-            if let Some((after, target)) = resolve(dict, &selection.2, lang, &layouts, None) {
+            if let Some((after, target)) = resolve_filename(dict, &selection.2, lang, &layouts) {
                 if after != selection.2
                     && !after
                         .chars()
@@ -636,6 +680,24 @@ fn search_fields() {
     assert!(editable_control(UIA_DocumentControlTypeId, None));
 }
 #[cfg(test)]
+#[test]
+fn filename_extension() {
+    let langs = ["en-US", "ru-RU"];
+    assert_eq!(
+        resolve_filename(None, "ghbdtn.png", "en-US", &langs)
+            .unwrap()
+            .0,
+        "привет.png"
+    );
+    assert_eq!(
+        resolve_filename(None, "руддщ.PDF", "ru-RU", &langs)
+            .unwrap()
+            .0,
+        "hello.PDF"
+    );
+    assert!(resolve_filename(None, "12.png", "en-US", &langs).is_none());
+    assert!(resolve_filename(None, ".png", "en-US", &langs).is_none());
+}
 #[test]
 fn rename_selection() {
     assert_eq!(

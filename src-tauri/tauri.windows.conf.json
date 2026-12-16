@@ -6,13 +6,14 @@
                 "title": "jackey",
                 "alwaysOnTop": true,
                 "skipTaskbar": true,
-                "decorations": true,
+                "decorations": false,
+                "shadow": false,
                 "titleBarStyle": "Overlay",
                 "hiddenTitle": true,
                 "transparent": true,
                 "focus": false,
                 "focusable": false,
-                "fullscreen": true,
+                "fullscreen": false,
                 "visible": false
             }
         ]

@@ -1,6 +1,8 @@
 use std::sync::Mutex;
 
-use tauri::{Manager, PhysicalPosition, PhysicalSize};
+use tauri::Manager;
+#[cfg(not(windows))]
+use tauri::{PhysicalPosition, PhysicalSize};
 
 use crate::app::state::AppState;
 
@@ -41,47 +43,103 @@ pub fn set_locale(app: tauri::AppHandle, locale: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn set_main_window_monitor(app: tauri::AppHandle, monitor_name: String) {
-    let state = app.state::<Mutex<AppState>>();
-    let mut app_state = state.lock().unwrap();
-
-    if app_state.monitor_name == Some(monitor_name.clone()) {
+    let Some(window) = app.get_webview_window("main") else {
         return;
-    }
-
-    if let Some(window) = app.get_webview_window("main") {
-        let monitors = window.available_monitors().unwrap_or_default();
-        let target_monitor = monitors.iter().find(|m| m.name() == Some(&monitor_name));
-
-        if let Some(monitor) = target_monitor {
-            let position = monitor.position();
-            let size = monitor.size();
-            let scale = monitor.scale_factor();
-
-            // Update AppState
-            app_state.monitor_name = Some(monitor_name.clone());
-            app_state.monitor_scale = scale;
-            app_state.monitor_position = (position.x, position.y);
-
-            // Update window
-            // a fullscreen window can't leave its monitor
-            #[cfg(target_os = "windows")]
-            window.set_fullscreen(false).unwrap_or(());
-            window
-                .set_position(PhysicalPosition {
-                    x: position.x,
-                    y: position.y,
-                })
-                .unwrap_or(());
-            window
-                .set_size(PhysicalSize {
-                    width: size.width,
-                    height: size.height,
-                })
-                .unwrap_or(());
-            #[cfg(target_os = "windows")]
-            window.set_fullscreen(true).unwrap_or(());
+    };
+    let monitor = match monitor_name.as_str() {
+        "@active" | "@cursor" => {
+            let mut point = app.cursor_position().ok().map(|p| (p.x, p.y));
+            #[cfg(windows)]
+            if monitor_name == "@active" {
+                use windows::Win32::{
+                    Graphics::Gdi::*, UI::WindowsAndMessaging::GetForegroundWindow,
+                };
+                unsafe {
+                    let mut info = MONITORINFO {
+                        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                        ..Default::default()
+                    };
+                    if GetMonitorInfoW(
+                        MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONULL),
+                        &mut info,
+                    )
+                    .as_bool()
+                    {
+                        let r = info.rcMonitor;
+                        point = Some((
+                            (r.left + r.right) as f64 / 2.,
+                            (r.top + r.bottom) as f64 / 2.,
+                        ));
+                    }
+                }
+            }
+            point.and_then(|(x, y)| app.monitor_from_point(x, y).ok().flatten())
+        }
+        name => window
+            .available_monitors()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|m| m.name().is_some_and(|n| n == name)),
+    };
+    let Some(monitor) = monitor.or_else(|| window.primary_monitor().ok().flatten()) else {
+        return;
+    };
+    let p = *monitor.position();
+    let size = *monitor.size();
+    let state = app.state::<Mutex<AppState>>();
+    {
+        let st = state.lock().unwrap();
+        if st.monitor_name.as_ref() == monitor.name()
+            && st.monitor_position == (p.x, p.y)
+            && st.monitor_size == (size.width, size.height)
+            && st.monitor_scale == monitor.scale_factor()
+            && st.monitor_name.is_some()
+        {
+            return;
         }
     }
+    // Never hold the input listener's lock during a window operation.
+    #[cfg(windows)]
+    {
+        use windows::Win32::{
+            Foundation::HWND,
+            UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER},
+        };
+        let Ok(handle) = window.hwnd() else { return };
+        if !unsafe {
+            SetWindowPos(
+                HWND(handle.0 as isize),
+                HWND(0),
+                p.x,
+                p.y,
+                size.width as i32,
+                size.height as i32,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+        }
+        .as_bool()
+        {
+            return;
+        }
+    }
+    #[cfg(not(windows))]
+    if window
+        .set_position(PhysicalPosition { x: p.x, y: p.y })
+        .is_err()
+        || window
+            .set_size(PhysicalSize {
+                width: size.width,
+                height: size.height,
+            })
+            .is_err()
+    {
+        return;
+    }
+    let mut st = state.lock().unwrap();
+    st.monitor_name = monitor.name().cloned();
+    st.monitor_position = (p.x, p.y);
+    st.monitor_size = (size.width, size.height);
+    st.monitor_scale = monitor.scale_factor();
 }
 
 // Sample only the brightness at the edges of visible text. No image is stored.
@@ -124,4 +182,10 @@ pub fn light_backgrounds(window: tauri::WebviewWindow, points: Vec<(i32, i32)>) 
         }
     }
     vec![]
+}
+
+#[tauri::command]
+pub fn set_lens_enabled(enabled: bool) {
+    #[cfg(windows)]
+    super::lens::ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }

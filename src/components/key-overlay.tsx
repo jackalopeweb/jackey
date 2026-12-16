@@ -91,6 +91,35 @@ export const KeyOverlay = ({ preview }: { preview?: AnimationPreview }) => {
     }
 
     const surface = useRef<HTMLDivElement>(null);
+    // A soft hole reveals the desktop under the real pointer without receiving clicks.
+    useEffect(() => {
+        if (!history.length) return;
+        let frame = 0;
+        const draw = () => {
+            frame = 0;
+            const root = surface.current;
+            if (!root) return;
+            const { x, y } = useKeyEvent.getState().mouse;
+            const scale = window.devicePixelRatio || 1;
+            const px = x / scale, py = y / scale;
+            const radius = Math.max(34, text.size * 1.65);
+            for (const row of root.children) {
+                if (!(row instanceof HTMLElement)) continue;
+                const b = row.getBoundingClientRect();
+                const near = px >= b.left-radius && px <= b.right+radius &&
+                    py >= b.top-radius && py <= b.bottom+radius;
+                row.style.maskImage = near
+                    ? `radial-gradient(circle ${radius}px at ${px-b.left}px ${py-b.top}px, transparent 30%, #000 100%)`
+                    : "";
+            }
+        };
+        const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
+        schedule();
+        const off = useKeyEvent.subscribe((state, prev) => {
+            if (state.mouse !== prev.mouse) schedule();
+        });
+        return () => { off(); cancelAnimationFrame(frame); };
+    }, [history, text.size, appearance]);
     const visibleLabels = appearance.style === "minimal" ? groups.map(g => g.keys.map(k => k.name).join("+")).join("|") : "";
     useEffect(() => {
         if (!visibleLabels) return;
