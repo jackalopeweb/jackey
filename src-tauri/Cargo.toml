@@ -1,6 +1,6 @@
 [package]
 name = "jackey"
-version = "2.1.16"
+version = "2.1.17"
 description = "A keypress and mouse visualization tool"
 authors = ["jackalopeweb", "Rahul Mula and Keyviz contributors"]
 license = "GPL-3.0-only"

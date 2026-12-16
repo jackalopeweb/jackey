@@ -30,6 +30,7 @@ pub fn show_settings(app: &tauri::AppHandle) {
     let url = tauri::WebviewUrl::App("index.html#/settings".into());
     if let Err(error) = WebviewWindowBuilder::new(app, "settings", url)
         .title("jackey")
+        .icon(tauri::include_image!("icons/128x128.png")).expect("embedded jackey icon")
         .decorations(false)
         .transparent(true)
         .shadow(false)

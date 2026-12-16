@@ -109,7 +109,7 @@ const createKeyStyleStore = createSyncedStore<KeyStyleStore>(
             marginY: 60,
             animation: "fade",
             animationDuration: 0.25,
-            style: "mint",
+            style: "laptop",
         },
         layout: {
             showIcon: false,

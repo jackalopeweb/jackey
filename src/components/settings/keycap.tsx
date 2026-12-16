@@ -1,3 +1,5 @@
+import { emitTo } from "@tauri-apps/api/event";
+import { useEffect } from "react";
 import { Rule } from "./rule";
 import { AlignmentSelector } from "@/components/ui/alignment-selector";
 import { Button } from "@/components/ui/button";
@@ -121,6 +123,11 @@ function sameColor(a: string, b: string) {
 export const KeycapSettings = () => {
     const { t } = useTranslation()
     const appearance = useKeyStyle(state => state.appearance);
+    const previewKeys = (hold = false) => {
+        void emitTo("main", "preview-animation", { animation: appearance.animation, animationDuration: appearance.animationDuration, hold });
+    };
+    const closeKeys = () => { void emitTo("main", "end-alignment-preview"); };
+    useEffect(() => closeKeys, []);
     const setAppearance = useKeyStyle(state => state.setAppearance);
 
     const text = useKeyStyle(state => state.text);
@@ -168,7 +175,7 @@ export const KeycapSettings = () => {
     const resetStyle = () => {
         const { layout, color, modifier, text, border, background } = base;
         applyStyle({ layout, color, modifier, text, border, background, customPalette,
-            appearance: { ...appearance, style: "mint" } });
+            appearance: { ...appearance, style: "laptop" } });
     };
 
     const randomizeStyle = () => {
@@ -202,10 +209,11 @@ export const KeycapSettings = () => {
 
         <h2 className="text-sm text-muted-foreground font-medium">{t('preset', 'Preset')}</h2>
         <div className="style-choices">
-            {(["mint", "laptop", "lowprofile", "pbt", "minimal"] as const).map(style =>
+            {(["laptop", "mint", "lowprofile", "pbt", "minimal"] as const).map(style =>
                 <button key={style} aria-pressed={appearance.style === style}
                     title={t(style, style)} aria-label={t(style, style)} onClick={() => {
                         setAppearance({ style });
+                        previewKeys();
                     }}>
                     <KeySample style={style} />
                 </button>)}
@@ -219,7 +227,7 @@ export const KeycapSettings = () => {
                             scheme.name === "jackey" ? t("myPalette", "My palette") : scheme.name;
                         const gradient = custom && customPalette?.color.useGradient;
                         return <button key={scheme.name} aria-pressed={(active?.name ?? "custom") === scheme.name}
-                            aria-label={label} title={label} onClick={() => choosePalette(scheme)}
+                            aria-label={label} title={label} onClick={() => { choosePalette(scheme); previewKeys(); }}
                             style={{ color: scheme.text, background: gradient
                                 ? `linear-gradient(${customPalette.color.angle ?? 180}deg, ${scheme.primary}, ${scheme.secondary})`
                                 : scheme.primary }}>
@@ -228,8 +236,8 @@ export const KeycapSettings = () => {
                     })}
                 </div>
                 <Button variant="ghost" size="icon" title={t("randomStyle", "Random style")}
-                    aria-label={t("randomStyle", "Random style")} onClick={randomizeStyle}><Shuffle /></Button>
-                <Button variant="ghost" size="icon" title={resetTitle} aria-label={resetTitle} onClick={resetStyle} className="active:rotate-90">
+                    aria-label={t("randomStyle", "Random style")} onClick={() => { randomizeStyle(); previewKeys(); }}><Shuffle /></Button>
+                <Button variant="ghost" size="icon" title={resetTitle} aria-label={resetTitle} onClick={() => { resetStyle(); previewKeys(); }} className="active:rotate-90">
                     <HugeiconsIcon icon={Refresh01Icon} />
                 </Button>
 
@@ -253,11 +261,13 @@ export const KeycapSettings = () => {
                     }} />
 
                 <ItemGrid className="md:grid-cols-[240px_1fr]">
+                    <div onPointerEnter={() => previewKeys(true)} onPointerLeave={closeKeys} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) closeKeys(); }}>
                     <AlignmentSelector
                         value={text.alignment}
-                        onChange={(value) => setTextStyle({ alignment: value })}
+                        onChange={(value) => { setTextStyle({ alignment: value }); previewKeys(true); }}
                         className="w-full h-48 text-2xl"
                     />
+                    </div>
                     <ItemGroup>
                         <Item variant="muted" className="flex-2">
                             <ItemContent>

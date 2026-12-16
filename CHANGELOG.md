@@ -1,3 +1,14 @@
+# jackey 2.1.17
+
+- В «Кастомизации» первым идёт стиль «Ноутбук», вторым — «Кот». Уши сохраняют форму на коротких и длинных клавишах. Старый стиль «Бирюза» заменён на «Кот».
+- При выборе стиля и палитры пример появляется прямо на рабочем столе. Пока курсор находится над сеткой выравнивания текста, пример остаётся на экране.
+- У кнопок окна выровнены верхний и правый отступы. Обновлены значки окна и страницы «О приложении».
+- Вайбкодер [jackalope-design](https://jackalope-design.ru/).
+
+[Скачать jackey.exe без установки](https://github.com/jackalopeweb/jackey/releases/download/v2.1.17/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.17/jackey-setup.exe)
+
+jackey — независимый форк [Keyviz](https://github.com/mulaRahul/keyviz). Изменения jackalopeweb от 16 декабря 2026 года. [Исходный код](https://github.com/jackalopeweb/jackey/archive/refs/tags/v2.1.17.zip) · [GNU GPL v3](https://github.com/jackalopeweb/jackey/blob/v2.1.17/LICENSE).
+
 # jackey 2.1.16
 
 ## Что изменилось

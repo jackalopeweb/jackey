@@ -200,7 +200,7 @@ export default function Settings() {
                 {tab === "system" && <GeneralSettings />}
                 {tab === "settings" && <Rules />}
                 {tab === "placement" && <AppearanceSettings />}
-                {tab === "about" && <AboutPage updateAvailable={update} onUpdate={setUpdate} install={install} updating={updating} />}
+                {tab === "about" && <AboutPage />}
             </div>}
         </main>
     </motion.div>;

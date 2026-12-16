@@ -133,7 +133,7 @@ nav :is(button:hover, button:focus-visible, [aria-current]) .nav-icon {
   flex: none;
   gap: 12px;
   min-height: calc(119 * var(--u));
-  padding: calc(25 * var(--u)) var(--pad) 0 var(--pad);
+  padding: calc(25 * var(--u)) calc(25 * var(--u)) 0 var(--pad);
 }
 .settings-panel > header h1 {
   flex: 1;

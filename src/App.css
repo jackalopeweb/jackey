@@ -139,18 +139,27 @@ body {
 
 .mint-key {
   position: relative;
-  height: 2.0625em;
-  min-width: 2.0625em;
-  padding: .25em .625em;
+  height: 2.43em;
+  min-width: 2.46em;
+  padding: .62em .60em .25em;
   white-space: nowrap;
-  letter-spacing: .058em;
+  letter-spacing: .04em;
   font-weight: 385;
 }
-
-@supports (corner-shape: squircle) {
-  .mint-key { corner-shape: superellipse(1.45); }
+/* Keep both sides at a fixed size relative to the label. Only the bridge grows. */
+.mint-key::before, .mint-key::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--cat-fill);
+  border-radius: 0 0 var(--cat-round) var(--cat-round);
+  mask: url("/cat-left.svg") left center / 1.22em 100% no-repeat,
+        url("/cat-right.svg") right center / 1.22em 100% no-repeat,
+        linear-gradient(black,black) center bottom / calc(100% - 2.38em) 84.4% no-repeat;
 }
-
+.mint-key { isolation: isolate; }
+.mint-key::before { inset: calc(-1 * var(--cat-stroke)); background: var(--cat-outline); }
 .plain-key { text-shadow: 0 1px 3px #000b, 0 0 2px #0009; }
 .plain-key[data-light=true] { color: #15221f !important; text-shadow: 0 1px 3px #fffd; }
 .plain-key[data-light=false] { color: #f9fffd !important; }

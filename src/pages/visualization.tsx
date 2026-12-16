@@ -22,8 +22,9 @@ export function Visualization() {
   const [preview, setPreview] = useState<AnimationPreview>();
   useEffect(() => {
     let timeout: number | undefined;
+    let held = false;
     const stopPreview = () => {
-      if (timeout === undefined) return;
+      held = false;
       clearTimeout(timeout);
       timeout = undefined;
       setPreview(undefined);
@@ -36,7 +37,7 @@ export function Visualization() {
       }),
       // ───────────── input event listener ─────────────
       listen<EventPayload>("input-event", ({ payload }) => {
-        if (payload.type === "KeyEvent" && payload.pressed) stopPreview();
+        if (payload.type === "KeyEvent" && payload.pressed && !held) stopPreview();
         if (useKeyStyle.getState().appearance.monitor == null &&
             (payload.type === "KeyEvent" || payload.type === "MouseButtonEvent") && payload.pressed) {
           void invoke("set_main_window_monitor", { monitorName: payload.type === "KeyEvent" ? "@active" : "@cursor" });
@@ -62,12 +63,14 @@ export function Visualization() {
         useKeyEvent.setState({ groups: [...state.groups] });
       }),
       // Use the real overlay without recording simulated input or changing the listener.
-      listen<Omit<AnimationPreview, "groups">>("preview-animation", ({ payload }) => {
+      listen("end-alignment-preview", () => { if (held) stopPreview(); }),
+      listen<Omit<AnimationPreview, "groups"> & {hold?:boolean}>("preview-animation", ({ payload }) => {
         clearTimeout(timeout);
+        held = !!payload.hold;
         setPreview({ ...payload, groups: [{
           createdAt: performance.now(), keys: [new KeyEvent("ShiftLeft"), new KeyEvent("KeyA")]
         }] });
-        timeout = window.setTimeout(stopPreview, useKeyEvent.getState().lingerDurationMs + payload.animationDuration * 1000);
+        if (!held) timeout = window.setTimeout(stopPreview, Math.max(1300, useKeyEvent.getState().lingerDurationMs + payload.animationDuration * 1000));
       }),
       // ───────────── store sync ─────────────
       listenForUpdates<KeyEventStore>(KEY_EVENT_STORE, useKeyEvent.setState),

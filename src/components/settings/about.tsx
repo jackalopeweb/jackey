@@ -2,7 +2,6 @@ import { openUrl } from "@tauri-apps/plugin-opener"
 import { invoke } from "@tauri-apps/api/core"
 import { Keyboard, MousePointerClick } from "lucide-react"
 import { useEffect, useState } from "react"
-import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 import { version } from "../../../package.json"
 
@@ -40,27 +39,8 @@ function InputTotals() {
     </div>;
 }
 
-export const AboutPage = ({updateAvailable, onUpdate, install, updating}: {install:()=>void; updating:boolean; updateAvailable: string; onUpdate: (tag:string)=>void}) => {
+export const AboutPage = () => {
     const { t } = useTranslation()
-    const [checking, setChecking] = useState(false);
-    const checkForUpdates = async () => {
-        setChecking(true);
-        try {
-            const latestVersion = await latestUpdate();
-            onUpdate(latestVersion);
-            if (latestVersion) {
-                toast.success(
-                    t('newVersionAvailableVLatestVersion', 'New version available: v{{latestVersion}}', { latestVersion })
-                );
-            } else {
-                toast.info(t('youAreUsingTheLatestVersion', 'You are using the latest version.'));
-            }
-        } catch (error) {
-            toast.error(t('failedToCheckForUpdates', 'Failed to check for updates.'));
-        }
-        setChecking(false);
-    }
-
     return <div className="flex flex-col items-center min-h-full text-center">
         <div className="my-auto py-6">
             <img className="w-24 mx-auto" src="./logo.svg" alt="" />
@@ -71,12 +51,7 @@ export const AboutPage = ({updateAvailable, onUpdate, install, updating}: {insta
         </div>
         <footer className="w-full border-t border-[var(--line)] pt-5 text-base text-muted-foreground">
             <p>{t("builtOn", "Based on")} <button className="text-[var(--mint)]" onClick={() => openUrl("https://github.com/mulaRahul/keyviz")}>Keyviz</button> · © 2026 Rahul Mula</p>
-            <div className="flex flex-wrap justify-center gap-5 mt-3 text-sm">
-                <button className="hover:underline" onClick={updateAvailable ? install : checkForUpdates} disabled={checking || updating}>
-                    {updating ? t("installing","Updating…") : updateAvailable ? t("upgrade","Update") : t("checkJackey", "Check for updates")}
-                </button>
-                <button className="hover:underline" onClick={() => openUrl("https://discord.gg/er9pddccyS")}>Discord</button>
-            </div>
+            <p className="mt-3 text-sm">Вайбкодер <button className="text-[var(--mint)] hover:underline" onClick={() => openUrl("https://jackalope-design.ru/")}>jackalope-design</button></p>
         </footer>
     </div>
 }

@@ -92,7 +92,7 @@ export const AppearanceSettings = () => {
                 <AlignmentSelector
                     className="w-32 h-28 text-base"
                     value={appearance.alignment}
-                    onChange={(value) => setAppearance({ alignment: value })}
+                    onChange={(value) => { setAppearance({ alignment: value }); preview(); }}
                     disabledOptions={["center"]}
                 />
             </ItemActions>
