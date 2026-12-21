@@ -41,6 +41,10 @@ export interface KeyEventState {
     staticHold: boolean;
     allShortcuts: boolean;
     heldLabels: Record<string, string | null | undefined>;
+    smartMove: boolean;
+    presentation: boolean;
+    appMode: "off" | "only" | "except";
+    apps: string[];
     lensEnabled: boolean;
     setLensEnabled(enabled:boolean): void;
     findCursor: boolean;
@@ -103,6 +107,7 @@ const createKeyEventStore = createSyncedStore<KeyEventStore>(
         staticHold: true,
         allShortcuts: false,
         heldLabels: {},
+        smartMove:false, presentation:false, appMode:"off", apps:[],
         lensEnabled: false,
         setLensEnabled: (lensEnabled) => set({ lensEnabled }),
         findCursor: false,

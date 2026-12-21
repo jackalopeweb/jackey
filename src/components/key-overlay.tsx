@@ -91,35 +91,55 @@ export const KeyOverlay = ({ preview }: { preview?: AnimationPreview }) => {
     }
 
     const surface = useRef<HTMLDivElement>(null);
-    // A soft hole reveals the desktop under the real pointer without receiving clicks.
+    const move = useKeyEvent(s=>s.smartMove);
+    const offset = useRef({x:0,y:0});
     useEffect(() => {
-        if (!history.length) return;
-        let frame = 0;
-        const draw = () => {
-            frame = 0;
-            const root = surface.current;
-            if (!root) return;
-            const { x, y } = useKeyEvent.getState().mouse;
-            const scale = window.devicePixelRatio || 1;
-            const px = x / scale, py = y / scale;
-            const radius = Math.max(34, text.size * 1.65);
-            for (const row of root.children) {
-                if (!(row instanceof HTMLElement)) continue;
-                const b = row.getBoundingClientRect();
-                const near = px >= b.left-radius && px <= b.right+radius &&
-                    py >= b.top-radius && py <= b.bottom+radius;
-                row.style.maskImage = near
-                    ? `radial-gradient(circle ${radius}px at ${px-b.left}px ${py-b.top}px, transparent 30%, #000 100%)`
-                    : "";
+        const root=surface.current;
+        if(!root) return;
+        const pos=offset.current;
+        if(!history.length || !move){pos.x=pos.y=0;root.style.translate=""}
+        if(!history.length)return;
+        let frame=0, last=performance.now(), tailX=NaN, tailY=NaN;
+        const draw=(now:number)=>{
+            frame=0;
+            const dt=Math.min(40,Math.max(1,now-last));last=now;
+            const mouse=useKeyEvent.getState().mouse;
+            const x=mouse.x/devicePixelRatio,y=mouse.y/devicePixelRatio;
+            const radius=Math.max(52,text.size*2.15);
+            const lag=Math.exp(-dt/105);
+            tailX=x+Math.max(-radius,Math.min(radius,((tailX-x)||0)*lag));
+            tailY=y+Math.max(-radius,Math.min(radius,((tailY-y)||0)*lag));
+            let dx=0,dy=0;
+            const rows=Array.from(root.children) as HTMLElement[];
+            const boxes=rows.map(row=>row.getBoundingClientRect());
+            if(move && boxes.length){
+                const l=Math.min(...boxes.map(b=>b.left))-pos.x,r=Math.max(...boxes.map(b=>b.right))-pos.x;
+                const t=Math.min(...boxes.map(b=>b.top))-pos.y,b=Math.max(...boxes.map(b=>b.bottom))-pos.y;
+                const pad=26;
+                if(x>l-pad && x<r+pad && y>t-pad && y<b+pad){
+                    const options=[[0,y-b-pad],[0,y-t+pad],[x-r-pad,0],[x-l+pad,0]]
+                        .filter(([a,c])=>l+a>=0 && r+a<=innerWidth && t+c>=0 && b+c<=innerHeight);
+                    [dx,dy]=options.sort(([a,c],[d,e])=>Math.hypot(a,c)-Math.hypot(d,e))[0]??[0,0];
+                }
             }
+            const shift=move && !!(dx||dy);
+            rows.forEach((row,i)=>{
+                const b=boxes[i];
+                const mask=(cx:number,cy:number,r:number)=>`radial-gradient(circle ${r}px at ${cx-b.left}px ${cy-b.top}px,transparent 22%,#000 100%)`;
+                row.style.maskImage=shift || x<b.left-2*radius || x>b.right+2*radius || y<b.top-2*radius || y>b.bottom+2*radius ? "" :
+                    [mask(x,y,radius),mask(tailX,tailY,radius*.72)].join(",");
+                row.style.maskComposite="intersect";
+            });
+            const ease=1-Math.exp(-dt/76);
+            pos.x+=(dx-pos.x)*ease;pos.y+=(dy-pos.y)*ease;
+            root.style.translate=`${pos.x}px ${pos.y}px`;
+            if(Math.hypot(pos.x-dx,pos.y-dy)>0.3 || Math.hypot(x-tailX,y-tailY)>0.3)schedule();
         };
-        const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
+        const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw)};
         schedule();
-        const off = useKeyEvent.subscribe((state, prev) => {
-            if (state.mouse !== prev.mouse) schedule();
-        });
-        return () => { off(); cancelAnimationFrame(frame); };
-    }, [history, text.size, appearance]);
+        const off=useKeyEvent.subscribe((s,p)=>{if(s.mouse!==p.mouse)schedule()});
+        return ()=>{off();cancelAnimationFrame(frame)};
+    },[move,history,text.size,appearance]);
     const visibleLabels = appearance.style === "minimal" ? groups.map(g => g.keys.map(k => k.name).join("+")).join("|") : "";
     useEffect(() => {
         if (!visibleLabels) return;

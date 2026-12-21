@@ -128,6 +128,8 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
         let privacy = super::privacy::Guard::start(app_handle.clone());
         #[cfg(windows)]
         let (mut gesture, lens) = (super::lens::Gesture::default(), super::lens::worker());
+        #[cfg(windows)]
+        let mut alt = super::smart::Alt::default();
         let mut detector = ShakeDetector::default();
 
         if let Err(err) = listen(move |event| {
@@ -139,11 +141,16 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
             if matches!(event.event_type, EventType::ButtonPress(_)) {
                 correction.cancel();
                 gesture.cancel();
+                alt.cancel();
             }
             // get app state
             let state = app_handle.state::<Mutex<AppState>>();
             let mut app_state = state.lock().unwrap();
 
+            #[cfg(windows)]
+            let visible = super::smart::allowed() && !super::smart::drawing();
+            #[cfg(not(windows))]
+            let visible = true;
             // track pressed keys
             if let EventType::KeyPress(key) = event.event_type {
                 let key_name = format!("{:?}", key);
@@ -153,7 +160,7 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 }
                 // Repeats only affect the visualization, never shortcuts or statistics.
                 if app_state.pressed_keys.contains(&key_name) {
-                    if app_state.listening {
+                    if app_state.listening && visible {
                         let repeat = InputEvent::KeyEvent {
                             pressed: true,
                             name: key_name,
@@ -168,6 +175,7 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 }
                 #[cfg(windows)]
                 {
+                    alt.press(&key_name, app_state.pressed_keys.is_empty(), &app_handle);
                     gesture.press(&key_name, app_state.pressed_keys.is_empty(), &lens);
                     if (1..=254).contains(&event.platform_code) {
                         app_state.physical.insert(
@@ -216,6 +224,7 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 // remove key from pressed keys
                 #[cfg(windows)]
                 {
+                    alt.release(&key_name);
                     gesture.release(&key_name, &lens);
                     app_state.physical.remove(&key_name);
                 }
@@ -225,7 +234,7 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
             }
 
             // emit event if listening
-            if !app_state.listening {
+            if !app_state.listening || !visible {
                 return;
             }
             if matches!(event.event_type, EventType::ButtonPress(_)) {

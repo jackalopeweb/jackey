@@ -79,11 +79,14 @@ impl Guard {
                         .ok()
                         .map(|b| b.as_bool());
                     if let Some(key) = item {
-                        if visible(
-                            password,
-                            key.window == GetForegroundWindow().0,
-                            key.at.elapsed(),
-                        ) {
+                        if super::smart::allowed()
+                            && !super::smart::drawing()
+                            && visible(
+                                password,
+                                key.window == GetForegroundWindow().0,
+                                key.at.elapsed(),
+                            )
+                        {
                             if let InputEvent::KeyEvent { name, pressed, .. } = &key.event {
                                 if *pressed {
                                     shown.insert(name.clone());

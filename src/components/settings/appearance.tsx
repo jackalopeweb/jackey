@@ -1,3 +1,5 @@
+import { useKeyEvent } from "@/stores/key_event";
+import { Switch } from "../ui/switch";
 import { emitTo } from "@tauri-apps/api/event";
 import { RotateCw } from "lucide-react";
 import { Button } from "../ui/button";
@@ -28,6 +30,7 @@ export const AppearanceSettings = () => {
         void emitTo("main", "preview-animation", { animation, animationDuration });
     };
 
+    const smartMove=useKeyEvent(s=>s.smartMove);
     const [marginLinked, setMarginLinked] = useState(appearance.marginX === appearance.marginY);
     const [monitors, setMonitors] = useState<Monitor[]>([]);
 
@@ -79,6 +82,12 @@ export const AppearanceSettings = () => {
             </Item>
         }
 
+        <Item variant="muted">
+            <ItemContent><ItemTitle>Smart Position</ItemTitle>
+                <ItemDescription>{smartMove ? "Карточки уступают место курсору" : "Карточки плавно становятся прозрачными под курсором"}</ItemDescription>
+            </ItemContent>
+            <ItemActions><span className="text-sm">Прозрачность</span><Switch aria-label="Смещать клавиши" checked={smartMove} onCheckedChange={smartMove=>useKeyEvent.getState().applyPreferences({smartMove})}/><span className="text-sm">Смещение</span></ItemActions>
+        </Item>
         <Item variant="muted">
             <ItemContent className="self-start">
                 <ItemTitle>

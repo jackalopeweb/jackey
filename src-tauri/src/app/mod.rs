@@ -13,3 +13,6 @@ mod privacy;
 
 #[cfg(windows)]
 pub mod startup;
+
+#[cfg(windows)]
+pub mod smart;

@@ -45,13 +45,13 @@ export const AboutPage = () => {
         <div className="my-auto py-6">
             <img className="w-24 mx-auto" src="./logo.svg" alt="" />
             <h2 className="mt-4 text-4xl font-semibold">jackey</h2>
-            <p className="mt-2 text-base text-muted-foreground">v{version}</p>
+            <p className="mt-2 text-base">Вайбкодер <button className="text-[var(--mint)] font-medium hover:underline" onClick={() => openUrl("https://jackalope-design.ru/")}>jackalope-design</button></p>
+            <p className="mt-2 text-sm text-muted-foreground">v{version}</p>
             <p className="mt-6">{t("appPurpose", "Display key presses and mouse clicks on screen")}</p>
             <InputTotals />
         </div>
-        <footer className="w-full border-t border-[var(--line)] pt-5 text-base text-muted-foreground">
-            <p>{t("builtOn", "Based on")} <button className="text-[var(--mint)]" onClick={() => openUrl("https://github.com/mulaRahul/keyviz")}>Keyviz</button> · © 2026 Rahul Mula</p>
-            <p className="mt-3 text-sm">Вайбкодер <button className="text-[var(--mint)] hover:underline" onClick={() => openUrl("https://jackalope-design.ru/")}>jackalope-design</button></p>
+        <footer className="w-full border-t border-[var(--line)] pt-4 text-sm text-muted-foreground">
+            <p>{t("builtOn", "Based on")} <button className="underline underline-offset-4" onClick={() => openUrl("https://github.com/mulaRahul/keyviz")}>Keyviz</button> · Rahul Mula</p>
         </footer>
     </div>
 }

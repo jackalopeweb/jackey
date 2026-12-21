@@ -148,6 +148,7 @@ mod windows_topmost {
         _thread: u32,
         _time: u32,
     ) {
+        crate::app::smart::refresh();
         OVERLAY.with(|overlay| {
             let hwnd = overlay.get();
             if hwnd.0 != 0 {

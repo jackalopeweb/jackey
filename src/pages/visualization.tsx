@@ -1,3 +1,4 @@
+import { Presentation } from "@/components/presentation";
 import { AnimationPreview, KeyOverlay } from "@/components/key-overlay";
 import { MouseOverlay } from "@/components/mouse-overlay";
 import { KEY_EVENT_STORE, KeyEventStore, useKeyEvent } from "@/stores/key_event";
@@ -9,6 +10,18 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState, } from "react";
 
 export function Visualization() {
+  const [presenting,setPresenting]=useState(false);
+  const [allowed,setAllowed]=useState(true);
+  const mode=useKeyEvent(s=>s.appMode);
+  const apps=useKeyEvent(s=>s.apps);
+  const presentation=useKeyEvent(s=>s.presentation);
+  useEffect(()=>{
+    let live=true;
+    void invoke<boolean>("configure_smart",{mode,apps,presentation}).then(ok=>{
+      if(live)setAllowed(mode==="off" || !!ok);
+    }).catch(()=>{if(live)setAllowed(mode==="off")});
+    return ()=>{live=false};
+  },[mode,apps,presentation]);
   const [epoch, reset] = useState(0);
   const enabled = useKeyEvent(s => s.lensEnabled);
   useEffect(() => { void invoke("set_lens_enabled", { enabled }); }, [enabled]);
@@ -29,7 +42,15 @@ export function Visualization() {
       timeout = undefined;
       setPreview(undefined);
     };
+    const clear=()=>{
+      reset(n=>n+1);stopPreview();
+      useKeyEvent.setState({pressedKeys:[],heldLabels:{},groups:[],pressedMouseButton:null,shakeCount:0,
+        mouse:{...useKeyEvent.getState().mouse,dragging:false,dragStart:undefined,wheel:0,lastScrollAt:undefined}});
+    };
     const unlistenPromises = [
+      listen<boolean>("app-visibility",({payload})=>{if(!payload)clear();setAllowed(payload)}),
+      listen<[number,number]>("presentation-origin",({payload:[x,y]})=>useKeyEvent.setState(s=>({mouse:{...s.mouse,x,y}}))),
+      listen<boolean>("presenting",({payload})=>{clear();setPresenting(payload)}),
       listen("privacy-clear", () => {
         reset(n => n + 1);
         stopPreview();
@@ -105,8 +126,11 @@ export function Visualization() {
         console.error("Failed to set monitor:", error);
       }
     }
-    set_monitor();
-  }, [monitor]);
+    if(!presenting)set_monitor();
+  }, [monitor,presenting]);
+
+  if(presenting)return <Presentation />;
+  if(!allowed && !preview)return null;
 
   if (!isListening && !preview) return null;
 
