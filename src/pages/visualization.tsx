@@ -11,6 +11,7 @@ import { useEffect, useState, } from "react";
 
 export function Visualization() {
   const [presenting,setPresenting]=useState(false);
+  const [ink,setInk]=useState(false);
   const [allowed,setAllowed]=useState(true);
   const mode=useKeyEvent(s=>s.appMode);
   const apps=useKeyEvent(s=>s.apps);
@@ -48,9 +49,8 @@ export function Visualization() {
         mouse:{...useKeyEvent.getState().mouse,dragging:false,dragStart:undefined,wheel:0,lastScrollAt:undefined}});
     };
     const unlistenPromises = [
-      listen<boolean>("app-visibility",({payload})=>{if(!payload)clear();setAllowed(payload)}),
-      listen<[number,number]>("presentation-origin",({payload:[x,y]})=>useKeyEvent.setState(s=>({mouse:{...s.mouse,x,y}}))),
-      listen<boolean>("presenting",({payload})=>{clear();setPresenting(payload)}),
+      listen<boolean>("app-visibility",({payload})=>{if(!payload){clear();setInk(false)}setAllowed(payload)}),
+      listen<boolean>("presenting",({payload})=>{clear();if(payload)setInk(true);setPresenting(payload)}),
       listen("privacy-clear", () => {
         reset(n => n + 1);
         stopPreview();
@@ -126,16 +126,17 @@ export function Visualization() {
         console.error("Failed to set monitor:", error);
       }
     }
-    if(!presenting)set_monitor();
-  }, [monitor,presenting]);
+    if(!ink)set_monitor();
+  }, [monitor,ink]);
 
-  if(presenting)return <Presentation />;
+
   if(!allowed && !preview)return null;
 
-  if (!isListening && !preview) return null;
+  if (!isListening && !preview && !ink) return null;
 
   return <div className="w-screen h-screen relative overflow-hidden">
-    {isListening && <MouseOverlay />}
-    <KeyOverlay key={preview ? "preview" : epoch} preview={preview} />
+    {isListening && !presenting && <MouseOverlay />}
+    {!presenting && <KeyOverlay key={preview ? "preview" : epoch} preview={preview} />}
+    {ink && <Presentation active={presenting} onDone={setInk} />}
   </div>;
 }

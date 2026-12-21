@@ -1,56 +1,77 @@
-import { useEffect, useRef } from "react";
-import { useKeyStyle } from "@/stores/key_style";
+import { useLayoutEffect, useRef } from "react";
 import { useKeyEvent } from "@/stores/key_event";
-import { invoke } from "@tauri-apps/api/core";
+import { useKeyStyle } from "@/stores/key_style";
 
-export function Presentation(){
-    const canvas=useRef<HTMLCanvasElement>(null);
-    const shade=useRef<HTMLDivElement>(null);
+type Props = {active:boolean; onDone:(visible:boolean)=>void};
+
+export function Presentation({active,onDone}:Props){
+    const surface=useRef<SVGSVGElement>(null);
     const color=useKeyStyle(s=>s.color.color);
-    useEffect(()=>{
-        const el=canvas.current!, layer=shade.current!;
-        const ctx=el.getContext("2d")!;
-        const resize=()=>{
-            el.width=innerWidth*devicePixelRatio;
-            el.height=innerHeight*devicePixelRatio;
-            ctx.scale(devicePixelRatio,devicePixelRatio);
-            ctx.lineCap=ctx.lineJoin="round";
-        };
-        resize();
-        let pen=false, x=0,y=0,light=false, pending=false, last=-100;
-        const luminance=[1,3,5].reduce((sum,i,k)=>sum+parseInt(color.slice(i,i+2),16)*[.299,.587,.114][k],0);
-        const point=(a:number,b:number)=>{
-            layer.style.background="radial-gradient(circle at "+a+"px "+b+"px, transparent 96px, rgb(5 12 20 / 54%) 148px)";
-            if(!pending && performance.now()-last>85){
-                last=performance.now();pending=true;
-                invoke<boolean[]>("light_backgrounds",{points:[[Math.round(a),Math.round(b)]]})
-                    .then(v=>{light=!!v?.[0]}).catch(()=>{}).finally(()=>{pending=false});
+    const delay=useKeyEvent(s=>s.inkDelay);
+    const current=useRef<SVGPathElement|null>(null);
+
+    useLayoutEffect(()=>{
+        const svg=surface.current!;
+        current.current=null;
+        if(active)return;
+        const paths=Array.from(svg.querySelectorAll("path"));
+        if(!paths.length){onDone(false);return}
+        const lengths=paths.map(path=>Math.max(30,path.getTotalLength()));
+        const total=lengths.reduce((sum,n)=>sum+n,0);
+        const duration=Math.min(2400,Math.max(650,total*.8));
+        let elapsed=delay*1000;
+        const animations=paths.map((path,i)=>{
+            const time=duration*lengths[i]/total;
+            const animation=path.animate([
+                {strokeDashoffset:"0",opacity:1},
+                {strokeDashoffset:"-0.8",opacity:1,offset:.8},
+                {strokeDashoffset:"-1",opacity:0}
+            ],{delay:elapsed,duration:time,fill:"both"});
+            elapsed+=time;
+            return animation;
+        });
+        animations[animations.length-1].onfinish=()=>onDone(false);
+        return ()=>{
+            for(const animation of animations){
+                animation.onfinish=null;
+                const line=(animation.effect as KeyframeEffect).target as SVGPathElement;
+                if(animation.playState==="finished")line.remove();
+                else animation.commitStyles();
+                animation.cancel();
             }
-            if(pen){
-                ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);
-                const similar=light===(luminance>132);
-                ctx.lineWidth=similar?8:6;
-                ctx.strokeStyle=luminance>132?"#111923":"#fff";
-                ctx.stroke();
-                ctx.lineWidth=4;ctx.strokeStyle=color;ctx.stroke();
-            }
-            x=a;y=b;
         };
-        const mouse=useKeyEvent.getState().mouse;
-        point(mouse.x/devicePixelRatio,mouse.y/devicePixelRatio);
-        el.onpointerdown=e=>{
-            if(e.button===2){pen=false;ctx.clearRect(0,0,innerWidth,innerHeight);return}
+    },[active,delay,onDone]);
+
+    return <svg ref={surface} className="fixed inset-0 w-full h-full touch-none"
+        style={{pointerEvents:active?"auto":"none",cursor:"crosshair",background:active?"rgba(0,0,0,.005)":"transparent"}}
+        onContextMenu={e=>e.preventDefault()}
+        onPointerDown={e=>{
+            if(!active)return;
+            const svg=e.currentTarget;
+            if(e.button===2){svg.replaceChildren();current.current=null;return}
             if(e.button!==0)return;
-            x=e.clientX;y=e.clientY;pen=true;el.setPointerCapture(e.pointerId);
-            point(x+.01,y);
-        };
-        el.onpointermove=e=>{if(!(e.buttons&1))pen=false;point(e.clientX,e.clientY)};
-        el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{pen=false};
-        window.addEventListener("resize",resize);
-        return ()=>{window.removeEventListener("resize",resize);el.onpointerdown=el.onpointermove=el.onpointerup=el.onpointercancel=el.onlostpointercapture=null};
-    },[color]);
-    return <div className="fixed inset-0" style={{background:"rgba(0,0,0,.01)"}} onContextMenu={e=>e.preventDefault()}>
-        <div ref={shade} className="absolute inset-0"/>
-        <canvas ref={canvas} className="absolute inset-0 w-full h-full touch-none cursor-crosshair"/>
-    </div>;
+            const line=document.createElementNS("http://www.w3.org/2000/svg","path");
+            line.setAttribute("fill","none");
+            line.setAttribute("stroke",color);
+            line.setAttribute("stroke-width","4");
+            line.setAttribute("stroke-linecap","round");
+            line.setAttribute("stroke-linejoin","round");
+            line.setAttribute("pathLength","1");
+            line.setAttribute("stroke-dasharray","1 1");
+            line.setAttribute("d",`M${e.clientX} ${e.clientY}l.01 0`);
+            svg.append(line);
+            svg.setPointerCapture(e.pointerId);
+            current.current=line;
+        }}
+        onPointerMove={e=>{
+            const line=current.current;
+            if(!active||!line||!(e.buttons&1))return;
+            const samples=e.nativeEvent.getCoalescedEvents?.();
+            const points=samples?.length?samples:[e.nativeEvent];
+            line.setAttribute("d",line.getAttribute("d")+points.map(p=>"L"+p.clientX+" "+p.clientY).join(""));
+        }}
+        onLostPointerCapture={()=>{current.current=null}}
+        onPointerUp={()=>{current.current=null}}
+        onPointerCancel={()=>{current.current=null}}
+    />;
 }

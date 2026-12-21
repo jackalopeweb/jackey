@@ -30,6 +30,7 @@ export const styleSchema = v.object({
 
 const shortcut = v.pipe(v.array(v.pipe(v.string(),v.regex(/^[A-Za-z0-9_]{1,48}$/))),v.maxLength(8));
 const events = v.object({
+    inkDelay:v.optional(v.pipe(v.number(),v.minValue(0),v.maxValue(30)),2),
     smartMove:v.optional(bool,false),presentation:v.optional(bool,false),
     appMode:v.optional(v.picklist(["off","only","except"]),"off"),
     apps:v.optional(v.pipe(v.array(v.pipe(v.string(),v.maxLength(260),v.regex(/^[^\\/]+\.exe$/i))),v.maxLength(256)),[]),

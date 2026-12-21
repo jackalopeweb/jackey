@@ -18,7 +18,19 @@ static HANDLE: OnceLock<AppHandle> = OnceLock::new();
 static FILTER: AtomicBool = AtomicBool::new(false);
 static PERMITTED: AtomicIsize = AtomicIsize::new(0);
 static ENABLED: AtomicBool = AtomicBool::new(false);
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+static ACTIVE: AtomicIsize = AtomicIsize::new(0);
+static NEXT: AtomicIsize = AtomicIsize::new(1);
+fn finish(active: &AtomicIsize, id: isize) {
+    let _ = active.compare_exchange(id, 0, SeqCst, SeqCst);
+}
+#[test]
+fn old_release_cannot_cancel_next_gesture() {
+    let active = AtomicIsize::new(2);
+    finish(&active, 1);
+    assert_eq!(active.load(SeqCst), 2);
+    finish(&active, 2);
+    assert_eq!(active.load(SeqCst), 0);
+}
 
 fn executable(hwnd: HWND) -> Option<String> {
     unsafe {
@@ -64,7 +76,7 @@ pub fn allowed() -> bool {
     hwnd != 0 && hwnd == PERMITTED.load(SeqCst)
 }
 pub fn drawing() -> bool {
-    ACTIVE.load(SeqCst)
+    ACTIVE.load(SeqCst) != 0
 }
 #[tauri::command]
 pub fn configure_smart(
@@ -97,13 +109,13 @@ impl Alt {
                 self.tap = Some(Instant::now());
                 self.armed = false
             }
-            ACTIVE.store(false, SeqCst);
+            ACTIVE.store(0, SeqCst);
         }
     }
     pub fn press(&mut self, key: &str, alone: bool, app: &AppHandle) {
         if key != "Alt" || !alone || !ENABLED.load(SeqCst) || !allowed() {
             self.cancel();
-            ACTIVE.store(false, SeqCst);
+            ACTIVE.store(0, SeqCst);
             return;
         }
         if !self
@@ -115,30 +127,25 @@ impl Alt {
             return;
         }
         self.armed = false;
-        if ACTIVE.swap(true, SeqCst) {
-            return;
-        }
+        let id = NEXT.fetch_add(1, SeqCst);
+        ACTIVE.store(id, SeqCst);
         let app = app.clone();
         std::thread::spawn(move || {
             static SESSION: Mutex<()> = Mutex::new(());
             let _guard = SESSION.lock().unwrap();
+            if ACTIVE.load(SeqCst) != id {
+                return;
+            }
             let Some(window) = app.get_webview_window("main") else {
-                ACTIVE.store(false, SeqCst);
+                finish(&ACTIVE, id);
                 return;
             };
             super::commands::set_main_window_monitor(app.clone(), "@cursor".into());
             let start = Instant::now();
-            if ACTIVE.load(SeqCst) && window.set_ignore_cursor_events(false).is_ok() {
-                if let (Ok(p), Ok(origin)) = (app.cursor_position(), window.inner_position()) {
-                    let _ = app.emit_to(
-                        "main",
-                        "presentation-origin",
-                        (p.x - origin.x as f64, p.y - origin.y as f64),
-                    );
-                }
+            if ACTIVE.load(SeqCst) == id && window.set_ignore_cursor_events(false).is_ok() {
                 let _ = app.emit_to("main", "presenting", true);
-                while ACTIVE.load(SeqCst) && ENABLED.load(SeqCst) && allowed() {
-                    std::thread::sleep(Duration::from_millis(16));
+                while ACTIVE.load(SeqCst) == id && ENABLED.load(SeqCst) && allowed() {
+                    std::thread::sleep(Duration::from_millis(5));
                     if start.elapsed() > Duration::from_millis(80)
                         && unsafe { GetAsyncKeyState(164) } >= 0
                     {
@@ -146,7 +153,7 @@ impl Alt {
                     }
                 }
             }
-            ACTIVE.store(false, SeqCst);
+            finish(&ACTIVE, id);
             let _ = window.set_ignore_cursor_events(true);
             let _ = app.emit_to("main", "presenting", false);
         });
@@ -161,4 +168,138 @@ fn filters() {
     assert!(!matches("except", &apps, Some("demo.exe".into())));
     assert!(matches("except", &apps, Some("other.exe".into())));
     assert!(!matches("only", &apps, None));
+}
+
+#[derive(serde::Serialize)]
+pub struct Application {
+    name: String,
+    exe: String,
+    running: bool,
+}
+
+fn installed_exe(name: &str, location: &str, icon: &str) -> Option<String> {
+    // Some installers register their updater as the display icon.
+    let folder = std::path::Path::new(location.trim_matches('"'));
+    if folder.is_absolute()
+        && location.as_bytes().get(1) == Some(&b':')
+        && !name.contains(['\\', '/', ':'])
+    {
+        for stem in [name.to_owned(), name.replace(' ', "")] {
+            let file = format!("{stem}.exe");
+            if folder.join(&file).is_file() {
+                return Some(file.to_lowercase());
+            }
+        }
+    }
+    let raw = icon
+        .rsplit_once(',')
+        .filter(|(_, n)| n.trim().parse::<i32>().is_ok())
+        .map_or(icon, |(p, _)| p);
+    let exe = std::path::Path::new(raw.trim().trim_matches('"'))
+        .file_name()?
+        .to_str()?
+        .to_lowercase();
+    (exe.ends_with(".exe")
+        && !exe.starts_with("unins")
+        && !matches!(
+            exe.as_str(),
+            "update.exe" | "updater.exe" | "setup.exe" | "msiexec.exe"
+        ))
+    .then_some(exe)
+}
+
+fn collect_apps() -> Vec<Application> {
+    use std::collections::{BTreeMap, BTreeSet};
+    use windows::Win32::Foundation::{BOOL, LPARAM};
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
+        if IsWindowVisible(hwnd).as_bool() && GetWindow(hwnd, GW_OWNER).0 == 0 {
+            if let Some(exe) = executable(hwnd) {
+                (*(param.0 as *mut BTreeSet<String>)).insert(exe);
+            }
+        }
+        BOOL(1)
+    }
+    let mut running = BTreeSet::<String>::new();
+    unsafe {
+        let _ = EnumWindows(Some(visit), LPARAM(&mut running as *mut _ as isize));
+    }
+    let mut apps = BTreeMap::<String, String>::new();
+    for exe in &running {
+        apps.insert(exe.clone(), String::new());
+    }
+    for root in [CURRENT_USER, LOCAL_MACHINE] {
+        for prefix in [
+            r"Software\Microsoft\Windows\CurrentVersion",
+            r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion",
+        ] {
+            for kind in ["Uninstall", "App Paths"] {
+                let Ok(base) = root.open(format!(r"{prefix}\{kind}")) else {
+                    continue;
+                };
+                let Ok(keys) = base.keys() else { continue };
+                for key in keys {
+                    let Ok(entry) = base.open(&key) else { continue };
+                    if kind == "App Paths" {
+                        if let Ok(path) = entry.get_string("") {
+                            if let Some(exe) = installed_exe("", "", &path) {
+                                apps.entry(exe).or_default();
+                            }
+                        }
+                        continue;
+                    }
+                    let Ok(name) = entry.get_string("DisplayName") else {
+                        continue;
+                    };
+                    if name.trim().is_empty() {
+                        continue;
+                    }
+                    if let Some(exe) = installed_exe(
+                        &name,
+                        &entry.get_string("InstallLocation").unwrap_or_default(),
+                        &entry.get_string("DisplayIcon").unwrap_or_default(),
+                    ) {
+                        let label = apps.entry(exe).or_default();
+                        if label.is_empty() || name.len() < label.len() {
+                            *label = name
+                        }
+                    }
+                }
+            }
+        }
+    }
+    apps.into_iter()
+        .map(|(exe, name)| Application {
+            running: running.contains(&exe),
+            name: if name.is_empty() {
+                exe.trim_end_matches(".exe").to_owned()
+            } else {
+                name
+            },
+            exe,
+        })
+        .collect()
+}
+#[tauri::command]
+pub async fn application_list() -> Result<Vec<Application>, String> {
+    tauri::async_runtime::spawn_blocking(collect_apps)
+        .await
+        .map_err(|e| e.to_string())
+}
+#[test]
+fn application_catalog() {
+    assert_eq!(
+        installed_exe("", "", r#""C:\Apps\Test.exe",0"#).as_deref(),
+        Some("test.exe")
+    );
+    assert!(installed_exe("", "", r"C:\Apps\Update.exe").is_none());
+    let apps = collect_apps();
+    assert!(apps
+        .iter()
+        .all(|a| a.exe.ends_with(".exe") && !a.exe.contains('\\')));
+    println!(
+        "{} apps, {} running",
+        apps.len(),
+        apps.iter().filter(|a| a.running).count()
+    );
 }

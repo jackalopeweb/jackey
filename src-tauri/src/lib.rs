@@ -115,6 +115,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(windows)]
             app::smart::configure_smart,
+            #[cfg(windows)]
+            app::smart::application_list,
             update::install_update,
             app::layout::layout_options,
             app::layout::configure_layout,

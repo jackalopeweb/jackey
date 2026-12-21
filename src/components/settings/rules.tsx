@@ -1,4 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { AppPicker } from "./app-picker";
 import { Button } from "../ui/button";
 import { InputFilters } from "./general";
 import { Rule } from "./rule";
@@ -11,7 +11,7 @@ import { useKeyEvent } from "@/stores/key_event";
 
 export function Rules() {
     const { t, i18n } = useTranslation();
-    const {apps,appMode,presentation,applyPreferences}=useKeyEvent();
+    const {appMode,presentation,inkDelay,applyPreferences}=useKeyEvent();
     const { lensEnabled, setLensEnabled, findCursor, setFindCursor, englishLabels, setEnglishLabels, staticHold, setStaticHold, allShortcuts, setAllShortcuts,
         lingerDurationMs, setLingerDurationMs } = useKeyEvent();
     return <div className="rules">
@@ -28,7 +28,17 @@ export function Rules() {
         <Rule label={t("doubleCtrlLens","Magnifier · double-tap Ctrl and hold the second press")}
             checked={lensEnabled} onChange={setLensEnabled} />
         <Rule label="Презентация · дважды нажми левый Alt и удерживай" checked={presentation} onChange={presentation=>applyPreferences({presentation})}/>
-        {presentation && <p className="text-sm text-muted-foreground">Левая кнопка рисует, правая очищает. Отпусти Alt, чтобы выйти.</p>}
+        {presentation && <>
+            <p className="text-sm text-muted-foreground">Левая кнопка рисует, правая очищает. После отпускания Alt рисунок исчезает по ходу пера.</p>
+            <div className="linger">
+                <span>Задержка исчезновения, с</span>
+                <I18nProvider locale={i18n.language}>
+                    <NumberInput className="duration-field" aria-label="Задержка исчезновения" value={inkDelay}
+                        minValue={0} maxValue={30} step={0.5}
+                        onChange={value=>Number.isFinite(value) && applyPreferences({inkDelay:value})}/>
+                </I18nProvider>
+            </div>
+        </>}
         <div className="linger">
             <span>{t("linger", "Overlay duration")}</span>
             <I18nProvider locale={i18n.language}>
@@ -42,14 +52,7 @@ export function Rules() {
         <div className="flex flex-wrap gap-2">
         {(["off","except","only"] as const).map((mode,i)=><Button key={mode} variant={appMode===mode?"default":"outline"} aria-pressed={mode===appMode} onClick={()=>applyPreferences({appMode:mode})}>{["Везде","Кроме выбранных","Только в выбранных"][i]}</Button>)}
         </div>
-        {appMode!=="off" && <div className="flex flex-wrap gap-2 items-center">
-            <Button variant="outline" onClick={async()=>{
-                const files=await open({multiple:true,filters:[{name:"Программы",extensions:["exe"]}]});
-                if(files)applyPreferences({apps:[...new Set([...apps,...files.map(f=>f.split(/[\\/]/).pop()!.toLowerCase())])].slice(0,256)});
-            }}>＋ Выбрать .exe</Button>
-            {apps.map(name=><Button variant="outline" key={name} aria-label={"Убрать "+name} onClick={()=>applyPreferences({apps:apps.filter(n=>n!==name)})}>{name} ×</Button>)}
-            {!apps.length && appMode==="only" && <span className="text-sm">Показ скрыт, пока список пуст</span>}
-        </div>}
+        {appMode!=="off" && <AppPicker />}
         {platform() === "windows" && <LayoutCorrection />}
     </div>;
 }

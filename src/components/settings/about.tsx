@@ -47,7 +47,6 @@ export const AboutPage = () => {
             <h2 className="mt-4 text-4xl font-semibold">jackey</h2>
             <p className="mt-2 text-base">Вайбкодер <button className="text-[var(--mint)] font-medium hover:underline" onClick={() => openUrl("https://jackalope-design.ru/")}>jackalope-design</button></p>
             <p className="mt-2 text-sm text-muted-foreground">v{version}</p>
-            <p className="mt-6">{t("appPurpose", "Display key presses and mouse clicks on screen")}</p>
             <InputTotals />
         </div>
         <footer className="w-full border-t border-[var(--line)] pt-4 text-sm text-muted-foreground">
