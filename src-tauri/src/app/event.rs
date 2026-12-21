@@ -167,7 +167,15 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                     return;
                 }
                 #[cfg(windows)]
-                gesture.press(&key_name, app_state.pressed_keys.is_empty(), &lens);
+                {
+                    gesture.press(&key_name, app_state.pressed_keys.is_empty(), &lens);
+                    if (1..=254).contains(&event.platform_code) {
+                        app_state.physical.insert(
+                            key_name.clone(),
+                            (event.platform_code as i32, std::time::Instant::now()),
+                        );
+                    }
+                }
                 if app_state.listening {
                     let state = &mut *app_state;
                     state.counter.press(&state.pressed_keys, &key_name);
@@ -207,7 +215,10 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 }
                 // remove key from pressed keys
                 #[cfg(windows)]
-                gesture.release(&key_name, &lens);
+                {
+                    gesture.release(&key_name, &lens);
+                    app_state.physical.remove(&key_name);
+                }
                 app_state.pressed_keys.retain(|k| k != &key_name);
                 #[cfg(target_os = "windows")]
                 correction.release(&app_state.layout, app_state.pressed_keys.is_empty());

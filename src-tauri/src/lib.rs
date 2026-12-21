@@ -38,6 +38,8 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            #[cfg(windows)]
+            app::startup::repair();
             // prepare window
             if let Some(window) = app.get_webview_window("main") {
                 config_window(&window);

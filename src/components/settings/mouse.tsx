@@ -1,4 +1,3 @@
-import { Rule } from "./rule";
 import { ColorInput } from "@/components/ui/color-picker";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGrid, ItemTitle } from "@/components/ui/item";
 import { NumberInput } from "@/components/ui/number-input";
@@ -15,7 +14,6 @@ import { useTranslation, Trans } from 'react-i18next'
 
 export const MouseSettings = () => {
     const { t } = useTranslation()
-    const { lensEnabled, setLensEnabled, findCursor, setFindCursor } = useKeyEvent();
     const mouse = useKeyStyle(state => state.mouse);
     const setMouseStyle = useKeyStyle(state => state.setMouse);
 
@@ -30,10 +28,7 @@ export const MouseSettings = () => {
     return <div className="options">
 
         <h2 className="text-sm text-muted-foreground font-medium">{t('cursorHighlight', 'Cursor Highlight')}</h2>
-        <Rule label={t("findCursor", "Shake the mouse to find the pointer")}
-            checked={findCursor} onChange={setFindCursor} />
-        <Rule label={t("doubleCtrlLens","Magnifier · double-tap Ctrl and hold the second press")}
-            checked={lensEnabled} onChange={setLensEnabled} />
+
         <Item variant="muted">
             <ItemContent>
                 <ItemTitle>

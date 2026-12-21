@@ -9,7 +9,7 @@ import { useKeyEvent } from "@/stores/key_event";
 
 export function Rules() {
     const { t, i18n } = useTranslation();
-    const { englishLabels, setEnglishLabels, staticHold, setStaticHold, allShortcuts, setAllShortcuts,
+    const { lensEnabled, setLensEnabled, findCursor, setFindCursor, englishLabels, setEnglishLabels, staticHold, setStaticHold, allShortcuts, setAllShortcuts,
         lingerDurationMs, setLingerDurationMs } = useKeyEvent();
     return <div className="rules">
         <h2>{t("rules", "Rules")}</h2>
@@ -20,6 +20,10 @@ export function Rules() {
             checked={staticHold} onChange={setStaticHold} />
         <Rule label={t("allShortcuts", "Show all shortcuts with modifiers (Shift + A, Ctrl + /…)")}
             checked={allShortcuts} onChange={setAllShortcuts} />
+        <Rule label={t("findCursor", "Shake the mouse to find the pointer")}
+            checked={findCursor} onChange={setFindCursor} />
+        <Rule label={t("doubleCtrlLens","Magnifier · double-tap Ctrl and hold the second press")}
+            checked={lensEnabled} onChange={setLensEnabled} />
         <div className="linger">
             <span>{t("linger", "Overlay duration")}</span>
             <I18nProvider locale={i18n.language}>

@@ -16,6 +16,8 @@ pub struct AppState {
     pub listening: bool,
     pub layout: super::layout::Options,
     pub counter: super::totals::InputCounter,
+    #[cfg(windows)]
+    pub physical: std::collections::HashMap<String, (i32, std::time::Instant)>,
     pub pressed_keys: Vec<String>,
     pub toggle_shortcut: Vec<String>,
     pub locale: String,
@@ -82,6 +84,8 @@ impl AppState {
             listening: true,
             layout: super::layout::Options::load(app),
             counter: super::totals::InputCounter::load(app),
+            #[cfg(windows)]
+            physical: Default::default(),
             pressed_keys: vec![],
             toggle_shortcut,
             locale,

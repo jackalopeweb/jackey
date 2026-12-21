@@ -1,3 +1,13 @@
+# jackey 2.1.18
+
+- Если Windows не передала отпускание клавиши, jackey сверяет состояние удерживаемых клавиш с системой и убирает лишние из следующих сочетаний.
+- При запуске jackey восстанавливает путь в существующей записи автозагрузки, если прежний файл исчез. Отключённый в Windows автозапуск остаётся отключённым.
+- Лупа и поиск курсора теперь в разделе «Настройки» → «Правила». Чтобы открыть лупу, нажмите Ctrl, отпустите и в течение 450 мс снова нажмите и удерживайте Ctrl.
+
+[Скачать jackey.exe](https://github.com/jackalopeweb/jackey/releases/download/v2.1.18/jackey.exe) · [Установщик Windows x64](https://github.com/jackalopeweb/jackey/releases/download/v2.1.18/jackey-setup.exe)
+
+jackey — независимый форк [Keyviz](https://github.com/mulaRahul/keyviz). Изменения jackalopeweb от 21 декабря 2026 года. [Исходный код](https://github.com/jackalopeweb/jackey/archive/refs/tags/v2.1.18.zip) · [GNU GPL v3](https://github.com/jackalopeweb/jackey/blob/v2.1.18/LICENSE).
+
 # jackey 2.1.17
 
 - В «Кастомизации» первым идёт стиль «Ноутбук», вторым — «Кот». Уши сохраняют форму на коротких и длинных клавишах. Старый стиль «Бирюза» заменён на «Кот».

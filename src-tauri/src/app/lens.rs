@@ -81,7 +81,11 @@ pub fn worker() -> Sender<bool> {
                             DeleteObject(region);
                         }
                         let mut follow = None;
-                        while ENABLED.load(Relaxed) && position(host, mag, &mut follow) {
+                        while ENABLED.load(Relaxed)
+                            && windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x11)
+                                < 0
+                            && position(host, mag, &mut follow)
+                        {
                             let mut message = MSG::default();
                             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                                 TranslateMessage(&message);
@@ -187,7 +191,7 @@ impl Gesture {
         if self
             .first
             .take()
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(350))
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(450))
         {
             self.active = true;
             let _ = tx.send(true);
@@ -198,6 +202,9 @@ impl Gesture {
     pub fn release(&mut self, key: &str, tx: &Sender<bool>) {
         if self.held && matches!(key, "ControlLeft" | "ControlRight") {
             self.held = false;
+            if self.first.is_some() {
+                self.first = Some(Instant::now());
+            }
             if self.active {
                 self.active = false;
                 let _ = tx.send(false);

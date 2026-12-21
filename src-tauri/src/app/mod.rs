@@ -10,3 +10,6 @@ pub mod window;
 mod privacy;
 
 #[cfg(windows)] mod lens;
+
+#[cfg(windows)]
+pub mod startup;
