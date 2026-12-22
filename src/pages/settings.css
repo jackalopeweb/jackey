@@ -563,9 +563,15 @@ html:has(.settings-shell), body:has(.settings-shell), #root:has(.settings-shell)
   background:var(--tint);
   line-height:1.35;
 }
-.filter-warning button { flex:none; font-weight:600; text-decoration:underline; text-underline-offset:.2em; }
+.filter-warning button { flex:none; font-weight:600; text-decoration:none; }
 
 .settings-scroll .app-mode [data-slot="toggle-group-item"] { padding-inline:clamp(6px,calc(13 * var(--u)),13px); }
 @media(max-width:850px) {
   .settings-scroll .app-mode [data-slot="toggle-group-item"] { font-size:12px; }
 }
+
+.warning-wrap { overflow:clip; display:flow-root; flex:none; }
+.filter-warning .warning-close { display:grid;place-items:center; width:1.75em;height:1.75em;border-radius:50%;margin-left:-.35em; }
+.warning-close:hover { background:var(--tint); }
+.filter-warning span { flex:1; }
+.filter-warning button:last-child:hover { color:var(--mint); }

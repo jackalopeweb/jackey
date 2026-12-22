@@ -67,9 +67,17 @@ function ListeningButton() {
         }}>
         <span>{label}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" data-crossed={!!active}>
-            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/>
-            <circle cx="12" cy="12" r="3"/>
-            <path className="eye-slash" pathLength="1" d="M3 3L21 21"/>
+            <defs>
+                <mask id="eye-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+                    <rect width="24" height="24" fill="white" stroke="none"/>
+                    <path className="eye-slash" pathLength="1" d="M4 0L24 20" stroke="black" strokeWidth="5.6"/>
+                </mask>
+            </defs>
+            <g mask="url(#eye-cut)">
+                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
+                <circle cx="12" cy="12" r="3"/>
+            </g>
+            <path className="eye-slash" pathLength="1" d="M2 2L22 22"/>
         </svg>
     </button>;
 }
@@ -164,6 +172,8 @@ export default function Settings() {
         };
     }, [controls, reduced]);
     const blocked=useKeyEvent(s=>s.appMode==="only" && s.apps.length===0);
+    const [dismissed,dismiss]=useState(false);
+    useEffect(()=>{ if(!blocked)dismiss(false); },[blocked]);
     const tab = section.id;
     const sidebarAction = compact ? t("expand", "Expand menu") : t("collapse", "Collapse menu");
 
@@ -203,10 +213,18 @@ export default function Settings() {
                     <button onClick={() => appWindow.close()} aria-label={t("close", "Close")}><X /></button>
                 </div>
             </header>
-            {blocked && <div role="status" className="filter-warning">
+            {tab === "settings" && <AnimatePresence>
+                {blocked && !dismissed && <motion.div key="filter-warning" className="warning-wrap"
+                    initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}}
+                    exit={{height:0,opacity:0,transition:{duration:reduced?0:.34,ease:[.42,0,.2,1]}}}
+                    transition={{duration:reduced?0:.38,ease:[.22,.75,.22,1]}}>
+                <div role="status" className="filter-warning">
+                <button className="warning-close" aria-label="Закрыть уведомление" onClick={()=>dismiss(true)}><X size={18}/></button>
                 <span>Список «Только в выбранных» пуст. Клавиши и кисть скрыты во всех приложениях.</span>
                 <button onClick={()=>useKeyEvent.getState().applyPreferences({appMode:"off"})}>Выбрать «Везде»</button>
-            </div>}
+                </div>
+                </motion.div>}
+            </AnimatePresence>}
             {tab === "customize" ? <Customization /> : <div key={tab} className="settings-scroll" data-section={tab}>
                 {tab === "system" && <GeneralSettings />}
                 {tab === "settings" && <Rules />}
