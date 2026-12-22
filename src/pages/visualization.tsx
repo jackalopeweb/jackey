@@ -49,6 +49,7 @@ export function Visualization() {
         mouse:{...useKeyEvent.getState().mouse,dragging:false,dragStart:undefined,wheel:0,lastScrollAt:undefined}});
     };
     const unlistenPromises = [
+      listen("input-reset",clear),
       listen<boolean>("app-visibility",({payload})=>{if(!payload){clear();setInk(false)}setAllowed(payload)}),
       listen<boolean>("presenting",({payload})=>{clear();if(payload)setInk(true);setPresenting(payload)}),
       listen("privacy-clear", () => {

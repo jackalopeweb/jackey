@@ -1,3 +1,4 @@
+import { useKeyEvent } from "@/stores/key_event";
 import { motion, useAnimationControls, AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { latestUpdate } from "@/components/settings/about";
-import { Download, ChevronLeft, Minus, Monitor, PenTool, Settings as Gear, X, Eye, EyeOff } from "lucide-react";
+import { Download, ChevronLeft, Minus, Monitor, PenTool, Settings as Gear, X } from "lucide-react";
 import { toast } from "sonner";
 import { AboutPage, AppearanceSettings, GeneralSettings, KeycapSettings, MouseSettings } from "@/components/settings";
 import { Rules } from "@/components/settings/rules";
@@ -52,7 +53,7 @@ function ListeningButton() {
     }, []);
 
     const label = active ? t("hideKeys", "Hide") : t("showKeys", "Show");
-    const Icon = active ? EyeOff : Eye;
+
     return <button className="visibility-button" aria-label={label} title={label}
         disabled={busy || active === undefined} onClick={async () => {
             setBusy(true);
@@ -64,7 +65,12 @@ function ListeningButton() {
                 setBusy(false);
             }
         }}>
-        <span>{label}</span><Icon />
+        <span>{label}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" data-crossed={!!active}>
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/>
+            <circle cx="12" cy="12" r="3"/>
+            <path className="eye-slash" pathLength="1" d="M3 3L21 21"/>
+        </svg>
     </button>;
 }
 
@@ -157,6 +163,7 @@ export default function Settings() {
             document.removeEventListener("visibilitychange", restore);
         };
     }, [controls, reduced]);
+    const blocked=useKeyEvent(s=>s.appMode==="only" && s.apps.length===0);
     const tab = section.id;
     const sidebarAction = compact ? t("expand", "Expand menu") : t("collapse", "Collapse menu");
 
@@ -196,6 +203,10 @@ export default function Settings() {
                     <button onClick={() => appWindow.close()} aria-label={t("close", "Close")}><X /></button>
                 </div>
             </header>
+            {blocked && <div role="status" className="filter-warning">
+                <span>Список «Только в выбранных» пуст. Клавиши и кисть скрыты во всех приложениях.</span>
+                <button onClick={()=>useKeyEvent.getState().applyPreferences({appMode:"off"})}>Выбрать «Везде»</button>
+            </div>}
             {tab === "customize" ? <Customization /> : <div key={tab} className="settings-scroll" data-section={tab}>
                 {tab === "system" && <GeneralSettings />}
                 {tab === "settings" && <Rules />}

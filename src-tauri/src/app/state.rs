@@ -139,22 +139,24 @@ impl AppState {
         self.listening = !self.listening;
         let labels = tray_labels(&self.locale);
 
-        if self.listening {
-            println!("🟢 Listening enabled");
-            toggle.set_text(labels.stop).unwrap();
-            app.tray_by_id("jackey-tray")
-                .unwrap()
-                .set_icon(Some(Image::from(include_image!("icons/tray.png"))))
-                .unwrap();
-        } else {
-            println!("🔴 Listening disabled");
-            toggle.set_text(labels.start).unwrap();
-            app.tray_by_id("jackey-tray")
-                .unwrap()
-                .set_icon(Some(Image::from(include_image!("icons/tray-disabled.png"))))
-                .unwrap();
+        let enabled = self.listening;
+        #[cfg(windows)]
+        if enabled {
+            rdev::refresh_listener();
         }
-
+        let toggle = toggle.clone();
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = toggle.set_text(if enabled { labels.stop } else { labels.start });
+            if let Some(tray) = handle.tray_by_id("jackey-tray") {
+                let image = if enabled {
+                    include_image!("icons/tray.png")
+                } else {
+                    include_image!("icons/tray-disabled.png")
+                };
+                let _ = tray.set_icon(Some(Image::from(image)));
+            }
+        });
         let _ = app.emit("listening-toggle", self.listening);
     }
 }

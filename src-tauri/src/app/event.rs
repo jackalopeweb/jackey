@@ -1,6 +1,6 @@
 use std::{sync::Mutex, thread};
 
-use rdev::{listen, Button, EventType};
+use rdev::{Button, EventType};
 use serde::Serialize;
 use tauri::{menu::MenuItem, AppHandle, Emitter, Manager, Wry};
 
@@ -132,7 +132,29 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
         let mut alt = super::smart::Alt::default();
         let mut detector = ShakeDetector::default();
 
-        if let Err(err) = listen(move |event| {
+        #[allow(unused_mut)]
+        let mut process = move |event: Option<rdev::Event>| {
+            let Some(event) = event else {
+                #[cfg(windows)]
+                {
+                    correction.cancel();
+                    detector = ShakeDetector::default();
+                    gesture = super::lens::Gesture::default();
+                    let _ = lens.send(false);
+                    alt.release("Alt");
+                    alt = super::smart::Alt::default();
+                    let state = app_handle.state::<Mutex<AppState>>();
+                    {
+                        let mut st = state.lock().unwrap();
+                        st.physical.clear();
+                        st.pressed_keys.clear();
+                        st.counter.cancel();
+                    }
+                    super::smart::refresh();
+                    let _ = app_handle.emit_to("main", "input-reset", ());
+                }
+                return;
+            };
             #[cfg(target_os = "windows")]
             if event.extra_data == super::layout::win::MARK {
                 return;
@@ -199,17 +221,15 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                     if !app_state.listening {
                         // emit key releases for all pressed keys
                         for key_name in &app_state.pressed_keys {
-                            app_handle
-                                .emit_to(
-                                    "main",
-                                    "input-event",
-                                    InputEvent::KeyEvent {
-                                        pressed: false,
-                                        name: key_name.clone(),
-                                        label: None,
-                                    },
-                                )
-                                .unwrap()
+                            let _ = app_handle.emit_to(
+                                "main",
+                                "input-event",
+                                InputEvent::KeyEvent {
+                                    pressed: false,
+                                    name: key_name.clone(),
+                                    label: None,
+                                },
+                            );
                         }
                     }
                 }
@@ -289,9 +309,61 @@ pub fn start_listener(app_handle: AppHandle, toggle_menu_item: MenuItem<Wry>) {
                 privacy.send("input-event", key);
                 return;
             }
-            app_handle.emit("input-event", input_event).unwrap();
-        }) {
+            drop(app_state);
+            let _ = app_handle.emit("input-event", input_event);
+        };
+        #[cfg(not(windows))]
+        if let Err(err) = rdev::listen(move |event| process(Some(event))) {
             eprintln!("rdev listen failed: {:?}", err);
         }
+        #[cfg(windows)]
+        {
+            // Keep the OS hook free of locks, UI calls and slow layout lookups.
+            let (send, recv) = std::sync::mpsc::sync_channel::<Option<rdev::Event>>(512);
+            let reset = send.clone();
+            thread::spawn(move || loop {
+                let tx = send.clone();
+                let _ = rdev::listen_with_reset(
+                    move |event| {
+                        let _ = tx.try_send(Some(event));
+                    },
+                    || {
+                        let _ = reset.try_send(None);
+                    },
+                );
+                let _ = reset.try_send(None);
+                thread::sleep(std::time::Duration::from_secs(1));
+            });
+            for event in recv {
+                process(event)
+            }
+        }
     });
+}
+
+#[cfg(all(test, windows))]
+#[test]
+#[ignore = "uses a Windows desktop message loop"]
+fn refresh_input_loop() {
+    use std::{sync::mpsc, time::Duration};
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = rdev::listen_with_reset(
+            |_| {},
+            || {
+                let _ = tx.send(());
+            },
+        );
+    });
+    for _ in 0..30 {
+        rdev::refresh_listener();
+        if rx.recv_timeout(Duration::from_millis(100)).is_ok() {
+            break;
+        }
+    }
+    for _ in 0..10 {
+        rdev::refresh_listener();
+        rx.recv_timeout(Duration::from_secs(2))
+            .expect("listener stopped");
+    }
 }

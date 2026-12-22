@@ -535,3 +535,37 @@ html:has(.settings-shell), body:has(.settings-shell), #root:has(.settings-shell)
 .transfer dialog p { margin:14px 0; }
 .transfer dialog div { margin-top:22px; }
 .transfer dialog button:last-child { background:var(--mint); color:white; }
+
+.visibility-button .eye-slash {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset .26s ease, opacity .08s .18s;
+}
+.visibility-button svg[data-crossed=true] .eye-slash {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .visibility-button .eye-slash { transition: none; }
+}
+
+.filter-warning {
+  display:flex;
+  align-items:center;
+  gap:1em;
+  justify-content:space-between;
+  margin:0 var(--pad) 1em;
+  padding:.75em 1em;
+  font-size:clamp(13px,calc(17 * var(--u)),17px);
+  border-radius:1em;
+  background:var(--tint);
+  line-height:1.35;
+}
+.filter-warning button { flex:none; font-weight:600; text-decoration:underline; text-underline-offset:.2em; }
+
+.settings-scroll .app-mode [data-slot="toggle-group-item"] { padding-inline:clamp(6px,calc(13 * var(--u)),13px); }
+@media(max-width:850px) {
+  .settings-scroll .app-mode [data-slot="toggle-group-item"] { font-size:12px; }
+}

@@ -1,5 +1,5 @@
 import { AppPicker } from "./app-picker";
-import { Button } from "../ui/button";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { InputFilters } from "./general";
 import { Rule } from "./rule";
 import { LayoutCorrection } from "./layout-correction";
@@ -49,9 +49,19 @@ export function Rules() {
         </div>
         <InputFilters />
         <h2>Показ в приложениях</h2>
-        <div className="flex flex-wrap gap-2">
-        {(["off","except","only"] as const).map((mode,i)=><Button key={mode} variant={appMode===mode?"default":"outline"} aria-pressed={mode===appMode} onClick={()=>applyPreferences({appMode:mode})}>{["Везде","Кроме выбранных","Только в выбранных"][i]}</Button>)}
-        </div>
+        <ToggleGroup type="single" size="sm" variant="outline" aria-label="Показ в приложениях"
+            className="app-mode" value={appMode} onValueChange={mode=>{
+                if(mode==="off" || mode==="except" || mode==="only") applyPreferences({appMode:mode});
+            }}>
+            <ToggleGroupItem value="off">Везде</ToggleGroupItem>
+            <ToggleGroupItem value="except">Кроме выбранных</ToggleGroupItem>
+            <ToggleGroupItem value="only">Только в выбранных</ToggleGroupItem>
+        </ToggleGroup>
+        <p className="text-sm text-muted-foreground">
+            {appMode==="off" ? "Клавиши и кисть доступны во всех приложениях." :
+             appMode==="only" ? "Клавиши и кисть доступны только в приложениях из списка." :
+             "В приложениях из списка клавиши и кисть отключены."}
+        </p>
         {appMode!=="off" && <AppPicker />}
         {platform() === "windows" && <LayoutCorrection />}
     </div>;

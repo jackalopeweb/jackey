@@ -374,7 +374,7 @@ pub use crate::macos::set_mouse_extra_info;
 #[cfg(target_os = "macos")]
 pub use crate::macos::{exit_grab, grab as _grab, is_grabbed};
 #[cfg(target_os = "windows")]
-pub use crate::windows::set_keyboard_extra_info;
+pub use crate::windows::{set_keyboard_extra_info,listen_with_reset,refresh_listener};
 #[cfg(target_os = "windows")]
 pub use crate::windows::set_mouse_extra_info;
 #[cfg(target_os = "windows")]
